@@ -1,13 +1,24 @@
 # Handoff
 
-Last update: 2026-12-10. `main` has version 0.1.0. The branch `claude/scan-step-height-pan-models-9a95a3` has the work in the first section below. That branch is not merged and not pushed.
+Last update: 2026-12-10. Local `main` has the work of the branch `claude/scan-step-height-pan-models-9a95a3` (see the first section below). `origin/main` and the live site have version 0.1.0 until `main` is pushed.
 
 - Repo: https://github.com/capostoli/room-sense (public)
 - Live site: https://capostoli.github.io/room-sense/
 
 ## Work on the branch `claude/scan-step-height-pan-models-9a95a3`
 
-This branch is not merged and not pushed. `main` and the live site do not have these changes. A push to `main` publishes the site, so a human must decide when to merge.
+The owner asked for the merge into `main` on 2026-12-10. Local `main` is a fast-forward to this branch. Nothing is pushed: a push of `main` publishes the site, and it waits for the answer of the owner.
+
+Merge, run in the main checkout on 2026-12-10:
+
+| Command | Result |
+|---|---|
+| `git fetch origin`, then a comparison of `main` and `origin/main` | Both at `30af91f`. The main checkout was clean. |
+| `git merge --ff-only claude/scan-step-height-pan-models-9a95a3` | Fast-forward from `30af91f` to `c8eba5f`. No merge commit. |
+| `npm install` | `found 0 vulnerabilities`. `package-lock.json` did not change. |
+| `npx tsc --noEmit` | exit 0 |
+| `npm test` | `Test Files 7 passed (7)`, `Tests 106 passed (106)` |
+| `npm run build` | `built in 949ms`, exit 0 |
 
 | Item | State | Commit |
 |---|---|---|
@@ -275,7 +286,7 @@ Model numbers for the example rooms (from a temporary report, not in the repo):
 2. **Device data source.** Measured data from review sites is not free to use. Options: a license, measurements of our own, or maker data only. This is more important now, because the repo and the site are public.
 3. **Web search for devices.** The plan is a small server that uses a language model with web search to read the maker page and give the specification with its sources. This needs an API key and a cost limit.
 
-4. **Merge and release.** The branch is not pushed. A merge into `main` publishes the site with the photo scan.
+4. **Push of `main`.** Local `main` has the merge. A push of `main` publishes the site with the photo scan, before a live scan was verified.
 5. **The scan on the public site.** The scan asks each visitor for an Anthropic API key. This is good for a demo and for the owner. For the public, a small server that holds the key is the usual design. It needs a cost limit.
 6. **The model and the cost of a scan.** The scan uses `claude-opus-5-5` at medium effort. A cheaper model is possible. No cost was measured, because no live scan was done.
 7. **Where the key stays.** The key is in `localStorage` until the user removes it. A different option is to keep it only for the time that the page is open.
