@@ -2,7 +2,7 @@
 
 See how an audio device will sound in your room before you buy it.
 
-Today, the only sure way to know how a speaker sounds in your home is to buy it and put it in the room. Room Sense gives an estimate first. You give the room measurements, the surface finishes, and your photos. The app shows the room in 3D and calculates how each device sounds at your listening position.
+Today, the only sure way to know how a speaker sounds in your home is to buy it and put it in the room. Room Sense gives an estimate first. You give your photos, the room measurements, and the surface finishes. A scan of the photos can propose the finishes and the contents of the room. The app shows the room in 3D and calculates how each device sounds at your listening position.
 
 Live site: https://capostoli.github.io/room-sense/
 
@@ -42,11 +42,22 @@ The build uses relative asset paths (`base: './'` in `vite.config.ts`). Thus the
 
 ## How to use the app
 
-1. Choose an example room: bathroom speaker, TV sound, or desk speakers.
+1. Add photos of your room. Select the surface that each photo shows: floor, ceiling, front wall, back wall, left wall, or right wall. The photo shows on that surface in the 3D view. This step is optional. As a second way to start, select an example room below the photo step: Living room, Bathroom, or Desk.
 2. Change the width, depth, and height to the measurements of your room. Feet and metres are available.
-3. Select the finish of each surface. Add a photo of each surface. Add windows, doors, rugs, people, and furniture.
+3. Select the finish of each surface. Add windows, doors, rugs, people, and furniture. A scan can do this step for you (see "Room scan").
 4. Choose a maximum of three devices to compare.
-5. Move the device and the listener with the pointer in the 3D view. Set the heights and the direction in the panel.
+5. Put the device and the listener in the room, in the 3D view:
+   - Drag an object to move it on its level.
+   - Drag the round arrow handle above an object to change its height. A drag with the Shift key also changes the height. The label shows the height during the drag.
+   - The number fields in the panel set the heights and the direction.
+
+The 3D view:
+
+- The control "Drag" selects what a drag with the left button or one finger does: Rotate or Pan.
+- A drag with the right button, or with two fingers, gives the other action. The wheel, or a pinch, changes the zoom.
+- The arrow keys move the view when the 3D view has the keyboard focus.
+- "Reset view" puts the camera back. The camera target stays in the room, so the room cannot leave the view.
+- Each device shows as a model of the real product at its real size. A mark on the floor and a marker on the label show the setup color (A, B, or C). The arrow of the floor mark shows the direction of the device.
 
 The app shows:
 
@@ -58,7 +69,38 @@ The app shows:
 - Findings in plain language.
 - The source of each device value.
 
-Photos stay on your computer. The app keeps them in the browser database (IndexedDB) and sends them to no server.
+## Room scan
+
+A scan makes proposals for the room setup. You examine each proposal, change it if necessary, and apply it. Nothing changes in the room before you select "Apply to the room". The room measurements stay your input: if a scan gives a room size, the app uses it only after you put a mark on it.
+
+There are two scan sources. Both are optional.
+
+### Photo scan with the Claude API
+
+A vision model reads your photos. It proposes the finish of each surface, the windows, doors, rugs, and curtains with an approximate area, and the people and furniture.
+
+- The site has no server. Your browser calls the Anthropic API directly, with an Anthropic API key that you type into the app.
+- **A scan sends your photos to the Anthropic API.** Anthropic bills the scan to your key.
+- The key stays in the storage of your browser (`localStorage`, key `room-sense-anthropic-key`). It is not in the repo and not in the build. "Remove the key from this browser" deletes it. Use a key that you can revoke, and remove it on a shared computer.
+- The model is `claude-opus-5-5`. The answer has a fixed JSON form (`src/scan/visionPrompt.ts`). If a safety check declines the request, the API tries the request again on a different model (`fallbacks: "default"`).
+- A vision model is not a measuring tool. Published tests of such models show low scores for distances from images (see `docs/room-scan-research.md`, section C). For this reason the scan gives each area as a part of a surface, and the app calculates the area from the measurements that you typed.
+
+### Import of a room scan file (Apple RoomPlan)
+
+An iPhone or iPad with LiDAR can measure a room. An app that uses Apple RoomPlan can save the scan as a JSON file. "Import a RoomPlan file" reads the room size, the doors, the windows, and the furniture from that file. The file stays in your browser.
+
+- Room Sense uses a rectangular room. The size is the rectangle that contains all walls of the scan.
+- The scan does not show which wall is the front wall. The longer dimension becomes the depth.
+- A RoomPlan scan has no finishes, no rugs, no curtains, and no people.
+- The parser was written from the Apple documentation. It was tested with files that a person wrote. It was not tested with a file from a real scan.
+
+### The check of a scan result
+
+A scan result is not trusted. `buildProposal` in `src/scan/proposal.ts` checks each value before you see it. It removes a finish or an object type that is not in the lists of the app, a surface that does not exist, and a number that is not correct (for example a negative quantity). It decreases an area that is larger than its surface. The review shows each correction.
+
+### Photos and privacy
+
+The app keeps your photos in the browser database (IndexedDB). Photos leave your browser only when you start a photo scan: then the app sends them to the Anthropic API. If you do not start a scan, the photos stay in your browser.
 
 ## How the estimate works
 
@@ -112,7 +154,10 @@ A commercial product needs a licensed source of measured device data, or its own
 - The device data gives a maximum level and the limits of the frequency range. The model uses a flat response between the limits. Real devices are not flat.
 - All channels of a system play the same signal. A film soundtrack sends less sound to the rear speakers.
 - The model does not include distortion or the automatic level limits of a device at maximum volume.
-- A photo shows flat on its surface. The app does not make a 3D model from the photos.
+- A photo shows flat on its surface. The app does not make a 3D model from the photos. No tool was found that makes a room with correct dimensions from a small number of flat photos (see `docs/room-scan-research.md`).
+- The photo scan was verified with fixed sample results only. No scan with the live Anthropic API was done.
+- The RoomPlan import was not tested with a file from a real scan.
+- The device models are drawings from simple 3D forms. Their colors are approximate.
 - The device catalog is fixed. The app does not search the web for devices.
 
 ## Project structure
@@ -128,8 +173,18 @@ src/
     deviceResponse.ts  frequency response model of a device
     analysis.ts        sound field, level map, listener metrics
   data/          Materials, devices, example rooms, references. Tests are in data.test.ts.
-  state/         App state (zustand), photo storage, the analysis hook
+  scan/          Room scan. No UI code.
+    proposal.ts        check of a scan result, and the change that a proposal makes to the room
+    roomPlan.ts        reader for an Apple RoomPlan scan file
+    visionPrompt.ts    instructions and answer form for the photo scan
+    claudeVision.ts    the call to the Claude API (the only network code of the scan)
+    samples.ts         fixed sample results for the tests
+  state/         App state (zustand), photo storage, scan state, the analysis hook
   ui/            3D view (three.js with react-three-fiber), panels, charts
+    deviceModels/      one 3D model builder for each catalog device, and general models
+    viewMath.ts        camera and drag math, with tests
+docs/
+  room-scan-research.md   research on room scans from photos
 ```
 
 ## Next steps

@@ -7,6 +7,9 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   server: { port: 5173, strictPort: true },
+  // The photo scan loads the Anthropic SDK only when a scan starts. Without this line, the dev
+  // server finds the SDK late and loads the page again in the middle of the first scan.
+  optimizeDeps: { include: ['@anthropic-ai/sdk'] },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

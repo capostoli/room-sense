@@ -12,6 +12,8 @@ import type {
 import { DEVICES } from '../data/devices';
 import { MAX_ROOM_M, MIN_ROOM_M } from '../data/limits';
 import { PRESETS, type Placement, type Placements, type Scene, type Setup } from '../data/presets';
+import { applyProposal } from '../scan/proposal';
+import type { ScanProposal } from '../scan/types';
 import type { Units } from './units';
 
 export type MapBand = 'off' | 'bass' | 'mid' | 'treble';
@@ -53,6 +55,8 @@ interface AppState extends Scene {
   addObject: (typeId: string) => void;
   updateObject: (id: string, change: Partial<RoomObject>) => void;
   removeObject: (id: string) => void;
+  /** Change the room with a scan proposal that the user examined. */
+  applyScan: (proposal: ScanProposal, options: { useSize: boolean; replaceItems: boolean }) => void;
   moveItem: (item: Movable, change: Partial<Vec3>) => void;
   setYaw: (role: ComponentRole, yawDeg: number) => void;
   aimAtListener: (role: ComponentRole) => void;
@@ -167,6 +171,16 @@ export const useStore = create<AppState>()(
         set((state) => ({
           room: { ...state.room, objects: state.room.objects.filter((o) => o.id !== id) },
         })),
+
+      applyScan: (proposal, options) =>
+        set((state) => {
+          const room = applyProposal(state.room, proposal, { ...options, makeId: uid });
+          return {
+            room,
+            listener: clampToRoom(state.listener, room.size),
+            placements: clampPlacements(state.placements, room.size),
+          };
+        }),
 
       moveItem: (item, change) =>
         set((state) => {

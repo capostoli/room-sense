@@ -6,7 +6,7 @@ import type { Analysis, SetupAnalysis } from '../state/useAnalysis';
 import { SERIES_COLORS } from './colors';
 import { NumberField, Section } from './fields';
 import { comparisonFindings, setupFindings } from './insights';
-import { SURFACE_LABELS } from './RoomPanel';
+import { SURFACE_LABELS } from './surfaceLabels';
 
 const KIND_LABELS: Record<SpecKind, string> = {
   manufacturer: 'Maker data',

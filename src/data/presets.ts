@@ -34,48 +34,8 @@ const FEET = 0.3048;
 
 export const PRESETS: Preset[] = [
   {
-    id: 'bathroom',
-    name: 'Bathroom speaker',
-    question:
-      'Dave wants a Bluetooth speaker for his bathroom. How do a small and a large speaker sound in a tiled room?',
-    scene: {
-      room: {
-        // 5 ft x 8 ft bathroom with an 8 ft ceiling.
-        size: { x: 5 * FEET, y: 8 * FEET, z: 8 * FEET },
-        surfaces: {
-          floor: 'tile-glazed',
-          ceiling: 'drywall',
-          front: 'drywall',
-          back: 'tile-glazed',
-          left: 'tile-glazed',
-          right: 'drywall',
-        },
-        patches: [
-          { id: 'mirror', label: 'Mirror', surface: 'front', materialId: 'plate-glass', areaM2: 0.9 },
-          { id: 'door', label: 'Door', surface: 'right', materialId: 'door-hollow', areaM2: 1.6 },
-        ],
-        objects: [{ id: 'dave', typeId: 'person-standing', count: 1 }],
-      },
-      // The listener stands in the shower. The speaker is on the vanity.
-      listener: { x: 0.76, y: 1.9, z: 1.6 },
-      placements: {
-        main: { position: { x: 0.5, y: 0.25, z: 0.95 }, yawDeg: 0 },
-        left: { position: { x: 0.3, y: 0.25, z: 0.95 }, yawDeg: 0 },
-        right: { position: { x: 1.2, y: 0.25, z: 0.95 }, yawDeg: 0 },
-        subwoofer: { position: { x: 0.3, y: 0.3, z: 0.2 }, yawDeg: 0 },
-        'rear-left': { position: { x: 0.2, y: 2.2, z: 1.2 }, yawDeg: 150 },
-        'rear-right': { position: { x: 1.3, y: 2.2, z: 1.2 }, yawDeg: 210 },
-      },
-      setups: [
-        { id: 'A', deviceId: 'jbl-clip-5' },
-        { id: 'B', deviceId: 'jbl-charge-6' },
-        { id: 'C', deviceId: 'bose-soundlink-flex-2' },
-      ],
-    },
-  },
-  {
     id: 'living-room',
-    name: 'TV sound',
+    name: 'Living room',
     question:
       'Mary wants better sound for her TV. What changes with a soundbar, a subwoofer, and rear speakers?',
     scene: {
@@ -119,8 +79,48 @@ export const PRESETS: Preset[] = [
     },
   },
   {
+    id: 'bathroom',
+    name: 'Bathroom',
+    question:
+      'Dave wants a Bluetooth speaker for his bathroom. How do a small and a large speaker sound in a tiled room?',
+    scene: {
+      room: {
+        // 5 ft x 8 ft bathroom with an 8 ft ceiling.
+        size: { x: 5 * FEET, y: 8 * FEET, z: 8 * FEET },
+        surfaces: {
+          floor: 'tile-glazed',
+          ceiling: 'drywall',
+          front: 'drywall',
+          back: 'tile-glazed',
+          left: 'tile-glazed',
+          right: 'drywall',
+        },
+        patches: [
+          { id: 'mirror', label: 'Mirror', surface: 'front', materialId: 'plate-glass', areaM2: 0.9 },
+          { id: 'door', label: 'Door', surface: 'right', materialId: 'door-hollow', areaM2: 1.6 },
+        ],
+        objects: [{ id: 'dave', typeId: 'person-standing', count: 1 }],
+      },
+      // The listener stands in the shower. The speaker is on the vanity.
+      listener: { x: 0.76, y: 1.9, z: 1.6 },
+      placements: {
+        main: { position: { x: 0.5, y: 0.25, z: 0.95 }, yawDeg: 0 },
+        left: { position: { x: 0.3, y: 0.25, z: 0.95 }, yawDeg: 0 },
+        right: { position: { x: 1.2, y: 0.25, z: 0.95 }, yawDeg: 0 },
+        subwoofer: { position: { x: 0.3, y: 0.3, z: 0.2 }, yawDeg: 0 },
+        'rear-left': { position: { x: 0.2, y: 2.2, z: 1.2 }, yawDeg: 150 },
+        'rear-right': { position: { x: 1.3, y: 2.2, z: 1.2 }, yawDeg: 210 },
+      },
+      setups: [
+        { id: 'A', deviceId: 'jbl-clip-5' },
+        { id: 'B', deviceId: 'jbl-charge-6' },
+        { id: 'C', deviceId: 'bose-soundlink-flex-2' },
+      ],
+    },
+  },
+  {
     id: 'desk',
-    name: 'Desk speakers',
+    name: 'Desk',
     question:
       'Luis uses the speakers in his monitor. What does he get from PC speakers on his desk?',
     scene: {

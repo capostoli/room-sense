@@ -1,9 +1,7 @@
-import { useRef } from 'react';
 import type { RoomAcoustics } from '../acoustics/analysis';
 import { SURFACE_IDS, type SurfaceId, type Vec3 } from '../acoustics/types';
 import { ABSORBER_OPTIONS, MATERIAL_OPTIONS } from '../data/materials';
 import { PRESETS } from '../data/presets';
-import { usePhotos } from '../state/photos';
 import { useStore } from '../state/store';
 import {
   areaFromDisplay,
@@ -15,15 +13,8 @@ import {
 import { ReverbChart } from './charts/ReverbChart';
 import { NumberField, Section, SelectField } from './fields';
 import { roomFindings } from './insights';
-
-export const SURFACE_LABELS: Record<SurfaceId, string> = {
-  floor: 'Floor',
-  ceiling: 'Ceiling',
-  front: 'Front wall',
-  back: 'Back wall',
-  left: 'Left wall',
-  right: 'Right wall',
-};
+import { PhotoStep } from './PhotoStep';
+import { SURFACE_LABELS } from './surfaceLabels';
 
 const AXES: Array<{ axis: keyof Vec3; label: string }> = [
   { axis: 'x', label: 'Width' },
@@ -37,48 +28,6 @@ function materialOptions() {
       {m.name}
     </option>
   ));
-}
-
-function PhotoButton({ surface }: { surface: SurfaceId }) {
-  const input = useRef<HTMLInputElement>(null);
-  const url = usePhotos((s) => s.urls[surface]);
-  const setPhoto = usePhotos((s) => s.setPhoto);
-  const removePhoto = usePhotos((s) => s.removePhoto);
-  const name = SURFACE_LABELS[surface].toLowerCase();
-  return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void setPhoto(surface, file);
-          e.target.value = '';
-        }}
-      />
-      {url ? (
-        <button
-          type="button"
-          className="button-quiet"
-          aria-label={`Remove the photo of the ${name}`}
-          onClick={() => void removePhoto(surface)}
-        >
-          Remove photo
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="button-quiet"
-          aria-label={`Add a photo of the ${name}`}
-          onClick={() => input.current?.click()}
-        >
-          Add photo
-        </button>
-      )}
-    </>
-  );
 }
 
 export function RoomPanel({ acoustics }: { acoustics: RoomAcoustics }) {
@@ -95,7 +44,6 @@ export function RoomPanel({ acoustics }: { acoustics: RoomAcoustics }) {
   const addObject = useStore((s) => s.addObject);
   const updateObject = useStore((s) => s.updateObject);
   const removeObject = useStore((s) => s.removeObject);
-  const photoError = usePhotos((s) => s.error);
 
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
   const lengthStep = units === 'ft' ? 0.5 : 0.1;
@@ -104,7 +52,9 @@ export function RoomPanel({ acoustics }: { acoustics: RoomAcoustics }) {
 
   return (
     <div className="panel">
-      <Section title="1. Choose a room">
+      <PhotoStep />
+
+      <Section title="Or start with an example room">
         <div className="preset-list" role="radiogroup" aria-label="Example rooms">
           {PRESETS.map((p) => (
             <button
@@ -161,11 +111,8 @@ export function RoomPanel({ acoustics }: { acoustics: RoomAcoustics }) {
         </p>
       </Section>
 
-      <Section title="3. Surfaces and photos">
-        <p className="help">
-          Select the finish of each surface. A photo shows on the surface in the 3D view. Photos stay on
-          this computer.
-        </p>
+      <Section title="3. Surfaces">
+        <p className="help">Select the finish of each surface.</p>
         <ul className="row-list">
           {SURFACE_IDS.map((surface) => (
             <li key={surface} className="surface-row">
@@ -176,15 +123,9 @@ export function RoomPanel({ acoustics }: { acoustics: RoomAcoustics }) {
               >
                 {materialOptions()}
               </SelectField>
-              <PhotoButton surface={surface} />
             </li>
           ))}
         </ul>
-        {photoError && (
-          <p className="error" role="alert">
-            {photoError}
-          </p>
-        )}
       </Section>
 
       <Section

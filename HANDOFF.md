@@ -1,23 +1,83 @@
 # Handoff
 
-Last update: 2026-12-10. Branch: `main`. Version: 0.1.0.
+Last update: 2026-12-10. `main` has version 0.1.0. The branch `claude/scan-step-height-pan-models-9a95a3` has the work in the first section below. That branch is not merged and not pushed.
 
 - Repo: https://github.com/capostoli/room-sense (public)
 - Live site: https://capostoli.github.io/room-sense/
 
-## Work in progress on the branch `claude/scan-step-height-pan-models-9a95a3`
+## Work on the branch `claude/scan-step-height-pan-models-9a95a3`
 
-This branch is not merged and not pushed. `main` and the live site do not have these changes.
+This branch is not merged and not pushed. `main` and the live site do not have these changes. A push to `main` publishes the site, so a human must decide when to merge.
 
 | Item | State | Commit |
 |---|---|---|
 | 3. Camera pan, drag mode control, view reset | Done and verified | `18cbeac` |
-| Research: room scans from photos (`docs/room-scan-research.md`) | Done. The owner must select a scan option before item 2 starts | `8580ae5` |
+| Research: room scans from photos (`docs/room-scan-research.md`) | Done | `8580ae5` |
 | 1. Height change by drag | Done and verified | `0330fd2` |
-| 4. Devices look like their physical equivalents | Done and verified | this commit |
-| 2. "Add photos of your room" as the first step, with a scan | Not started. Waits for the decision of the owner | |
+| 4. Devices look like their physical equivalents | Done and verified | `97d7774` |
+| 2. "Add photos of your room" as the first step, with a scan | Done. Verified with fixed sample results. The live scan and a real RoomPlan file were NOT verified. | `2630498` and the last commit of the branch |
 
-### Verification of items 3 and 1
+What item 2 has:
+
+- The first card of the left panel is "1. Add photos of your room": add photos, thumbnails, one surface for each photo. The example rooms are below it, as "Living room", "Bathroom", "Desk".
+- Photo scan with the Claude API from the browser, with a key that the user types (`src/scan/claudeVision.ts`).
+- Import of an Apple RoomPlan scan file (`src/scan/roomPlan.ts`).
+- A review of the proposals: the user changes them and applies them (`src/ui/ScanReview.tsx`).
+- The manual path stays: all steps work with no scan and no key.
+- The owner answered the scan question with "give me all the options". For this reason the branch has the photo scan, the file import, and the manual path.
+
+### Final verification of the branch
+
+Commands, run in the worktree on 2026-12-10 on the final code:
+
+| Command | Result |
+|---|---|
+| `npx tsc --noEmit` | exit 0, no messages |
+| `npx vitest run` | `Test Files 7 passed (7)`, `Tests 106 passed (106)` |
+| `npm run build` | `built in 776ms`, exit 0. Main chunk 1,295.72 kB. The scan code is a separate chunk of 446.45 kB that loads when a scan starts. The size warning stays. |
+
+The browser checks for items 3 and 1 ran again on the final code at 1600 x 1000, with 0 console errors:
+
+| Check | Result |
+|---|---|
+| Rotate mode: left drag, right drag | Left: target moved 0, camera moved 9.84 m. Right: target moved 1.50 m. |
+| Pan mode: left drag, right drag | Left: target moved 1.59 m. Right: target moved 0.001 m, camera moved 7.79 m. |
+| "Reset view", two times | Target error 0, camera error 0. |
+| Pan limit | Target stopped at (1.981, 0, -2.438), a corner of the living room box. |
+| Object drags | Normal drags changed only `x` and `y`. Handle drags and Shift drags changed only `z`. Limits 2.388 and 0.05. Camera moved 0. |
+
+### Verification of item 2
+
+Browser checks with Playwright, dev server on port 5183, at 1600 x 1000 and at 390 x 844. The scan request did not go to the network: Playwright answered it with a fixed sample result. The key was the text `sk-test-not-a-real-key`. The photos were three drawings that a script made.
+
+| Check | Result |
+|---|---|
+| Headings of the left panel | "1. Add photos of your room", "Or start with an example room", "2. Measurements", "3. Surfaces". Right panel: "4. Choose devices to compare", "5. Put the device in the room". |
+| Example rooms | Buttons "Living room", "Bathroom", "Desk" in that sequence. Each button loaded its room and its three devices. |
+| Add three photos | Three thumbnails loaded. |
+| Surfaces | Photo 1 to the floor, photo 2 to the front wall, then photo 3 to the front wall: photo 2 got "No surface". One surface has one photo. |
+| Page reload | The photos and their surfaces stayed (floor, left wall, front wall). The 3D view showed them on the surfaces (screenshot). |
+| Scan button | Disabled with no photos and with no key. The hint text says what is absent. |
+| Text before a scan | "A scan sends your photos to the Anthropic API. It uses your Anthropic API key, and Anthropic bills the scan to that key. The key stays in this browser. If you do not start a scan, your photos stay in this browser." |
+| Scan request | `POST https://api.anthropic.com/v1/messages`, model `claude-opus-5-5`, `max_tokens` 16000, `output_config.effort` "medium", `output_config.format.type` "json_schema" with 21 finish ids, `fallbacks` "default" with the beta header `server-side-fallback-2026-07-01`, header `anthropic-dangerous-direct-browser-access: true`, three base64 JPEG images, one caption for each photo with its surface. The key was in the `Authorization` header (the SDK does this). No `thinking` field and no `tool_choice`. |
+| Review of the sample result | 6 finishes, 4 items, 2 object lines. 2 corrections: the item with the finish "gold-leaf" and the quantity of -1 were removed. The mark on the room size was off. The room did not change before "Apply". |
+| Changes by the user, then "Apply to the room" | Floor changed to tile, the door line removed, the rug set to 100 sq ft, the size confirmed. Stored room: size 4.1 x 5.2 x 2.5 m, floor `tile-glazed`, left wall `brick`, items Window 2.42 m², Curtains 0.97 m², Rug 9.29 m², objects 3 seats and 2 pieces of wood furniture. Message "The scan results are in the room." |
+| Import of a sample RoomPlan file, present items kept, size confirmed | Stored room: size 4 x 5 x 2.4 m, 6 items (3 from before, 2 windows, 1 door), 4 object lines. The listener and all devices were in the new room. |
+| A JSON file that is not a scan | "The file is not a RoomPlan scan: it has less than two walls." No "Apply" button. |
+| A file that is not JSON | "The file "floor.jpg" is not a JSON file." |
+| Status 401 from the API | "Anthropic did not accept the API key. Make sure that the key is correct." |
+| Key storage | The key was in `localStorage` under `room-sense-anthropic-key`, and not in `room-sense-v1`. "Remove the key from this browser" deleted it. |
+| Photos of version 0.1.0 | Two photos with the old keys (`room-sense-photo-front`, `room-sense-photo-floor`) loaded with their surfaces. After the load, storage had two `room-sense-photo-v2-<id>` entries and the index `room-sense-photos-v2`. The old keys were gone. |
+| Console | 0 errors, but for one line that the browser writes for the status 401 of that check. |
+| Narrow viewport | No horizontal page scroll. |
+| Production build (`npm run preview`, port 5184) | First heading "1. Add photos of your room". No `window.roomSense`. The scan chunk loaded when the scan started. The sample scan filled the review and "Apply" changed the room. 0 console errors. |
+
+Not verified:
+
+- **A live scan with the Anthropic API.** `ANTHROPIC_API_KEY` is not set on this computer, and the owner gave no key and no room photo. The request form comes from the documentation of the SDK and was type-checked against SDK 1.20.0. It is possible that the live API rejects a part of the request (for example the `fallbacks` beta) or that the browser call fails for a reason that a fixed answer cannot show.
+- **A RoomPlan file from a real scan.** No LiDAR device and no real file were available.
+
+### First verification of items 3 and 1
 
 Commands, run in the worktree on 2026-12-10 after item 1:
 
@@ -96,6 +156,9 @@ Measured model sizes that are not equal to `sizeM` (millimetres):
 - The 3D view element (`.scene`) has the attributes `data-view-target` and `data-view-camera`. Browser checks read the camera state from them.
 - The Playwright browser is a window on the desktop. When another window covers it, the page gets no animation frames and a check gives wrong numbers. A check must wait on `requestAnimationFrame`, and it must call `page.bringToFront()` first.
 - Port 5173 was in use by another session. This worktree used port 5183 (`npm run dev -- --port 5183`).
+- The first scan in the dev server loaded the page again: Vite found the Anthropic SDK late. `optimizeDeps.include` in `vite.config.ts` prevents this.
+- React runs the start effect two times in a development build. The first version of the photo migration then made each photo two times. `usePhotos.load` now runs one time for each page.
+- The SDK sends the API key in the `Authorization` header, not in `x-api-key`. The first version of the check script looked at the wrong header.
 - The device models are in `src/ui/deviceModels/`. They use three.js primitives only. No 3D file and no product photo is in the repo. The colors are approximate and were selected by eye from the maker pages.
 - A development build has `window.roomSense` (`src/ui/devTools.tsx`): `setView(position, lookAt)` sets the camera, and `modelBoxes()` gives the size of each device model. A production build does not have it.
 - The camera can now come as near as 0.25 m to its target (before: 0.8 m). A small speaker was too small to see at 0.8 m.
@@ -111,7 +174,7 @@ The three example cases:
 - Mary: TV sound (soundbar only, soundbar with subwoofer, soundbar with subwoofer and rear speakers; Sony and Insignia).
 - Luis: desk sound (monitor speakers, then PC speakers).
 
-## Done
+## Done in version 0.1.0
 
 1. Repo and tools: Vite 8, React 19, TypeScript 7, three.js with react-three-fiber, zustand, Vitest 5.
 2. Acoustics engine in `src/acoustics/`, with no UI code:
@@ -125,7 +188,7 @@ The three example cases:
 4. UI: room setup, photo on each surface, 3D view with a sound map (bass, voice, treble) and reflection paths, device comparison (maximum of three), frequency chart with table view, findings in plain language, device data with sources.
 5. GitHub: public repo, and a workflow (`.github/workflows/deploy.yml`) that runs the tests and the build on each push to `main` and then publishes `dist/` to GitHub Pages. The Pages source of the repo is "GitHub Actions".
 
-## Verification
+## Verification of version 0.1.0
 
 All commands were run in the repo folder on 2026-12-10.
 
@@ -191,21 +254,39 @@ Model numbers for the example rooms (from a temporary report, not in the repo):
 15. **Product colors.** Each model uses the first color that the maker page showed on 2026-12-10: white for the JBL Clip 5 and Go 4, black for the JBL Charge 6 and the Bose SoundLink Flex. "Black" in the models is dark grey, so that the form shows on the dark view.
 16. **Two changes to the 3D view that the brief did not ask for.** The smallest camera distance changed from 0.8 m to 0.25 m, and a light at the camera was added. Both make the small and the black devices visible.
 
+17. **The scan has three ways, not one of the two in the brief.** The brief asked for approach (a) or (b). The owner answered "give me all the options". The branch has the photo scan with the Claude API (approach a), the manual path (the base of approach b), and an import of Apple RoomPlan scan files. The RoomPlan import was not in the brief. It comes from the research.
+18. **The live scan was not verified.** See "Not verified" above.
+19. **The RoomPlan reader was not tested with a real file.** It was written from the Apple documentation. It has three assumptions: one sofa place for each 0.6 m of sofa width, each door is a hollow-core wood door, and the longer room dimension is the depth. Openings with no door and objects with no equivalent (for example a bed) are ignored, and the review says so.
+20. **The scan uses the Anthropic SDK, the model `claude-opus-5-5`, and the `fallbacks` beta.** The `claude-api` skill gives these as the defaults. The package `@anthropic-ai/sdk` is a new dependency. It loads in a separate chunk only when a scan starts.
+21. **The example rooms have new names and a new sequence.** "Living room", "Bathroom", "Desk". The living room is now the room that a new user sees. The ids did not change.
+22. **The photo storage changed.** Version 0.1.0 kept one photo for each surface. Now there is a list of a maximum of 12 photos, each with a surface or no surface. Old photos migrate at the first load. The shape of the saved app state (`room-sense-v1`) did not change. The API key has its own storage key.
+23. **Small changes outside the four items.** `src/data/limits.ts` has the room limits that the store and the scan check share. `vite.config.ts` has `optimizeDeps`. `SURFACE_LABELS` moved to `src/ui/surfaceLabels.ts`.
+
 ## Open decisions for a human
 
 1. **Repo name.** `room-sense` is a working name. It includes sound and vision devices. The build uses relative paths, so the site continues to work after a change of the name. The link in `README.md` must then change.
 2. **Device data source.** Measured data from review sites is not free to use. Options: a license, measurements of our own, or maker data only. This is more important now, because the repo and the site are public.
 3. **Web search for devices.** The plan is a small server that uses a language model with web search to read the maker page and give the specification with its sources. This needs an API key and a cost limit.
 
+4. **Merge and release.** The branch is not pushed. A merge into `main` publishes the site with the photo scan.
+5. **The scan on the public site.** The scan asks each visitor for an Anthropic API key. This is good for a demo and for the owner. For the public, a small server that holds the key is the usual design. It needs a cost limit.
+6. **The model and the cost of a scan.** The scan uses `claude-opus-5-5` at medium effort. A cheaper model is possible. No cost was measured, because no live scan was done.
+7. **Where the key stays.** The key is in `localStorage` until the user removes it. A different option is to keep it only for the time that the page is open.
+8. **The `fallbacks` beta.** The request has `fallbacks: "default"` with a beta header. If the live check shows a problem with it, remove the two lines in `src/scan/claudeVision.ts`.
+
 ## Suggested next tasks
 
-1. Device search on the web (needs decisions 2 and 3).
-2. Room scan from photos: use a vision model to find the surface finishes, windows, doors, and furniture in the photos, and fill the room setup.
-3. Compare the model with measurements in one or two real rooms. Correct the level against distance in rooms with furniture.
-4. Let the user hear the result: apply the calculated response to a sound sample in the browser.
-5. Rooms that are not rectangular (L shape, open plan).
-6. Split the JavaScript bundle (three.js is 1.25 MB).
-7. Vision devices (cameras, projectors): field of view and coverage in the same 3D room.
+1. Do one live photo scan with a real key and a real room photo. Record the result and the cost.
+2. Test the RoomPlan import with a file from a real scan (a LiDAR iPhone or iPad and an app that exports the `CapturedRoom` JSON). Add the USDZ format if the apps export only that.
+3. Device search on the web (needs open decisions 2 and 3).
+4. Compare the model with measurements in one or two real rooms. Correct the level against distance in rooms with furniture.
+5. Let the user hear the result: apply the calculated response to a sound sample in the browser.
+6. Other scan options from `docs/room-scan-research.md`: the upload of a Gaussian splat for a realistic look, and tap to measure with WebXR on Android.
+7. Rooms that are not rectangular (L shape, open plan). The RoomPlan import now uses the rectangle around all walls.
+8. Show furniture in the 3D view. The desk devices now float in the air, because the room has no desk model.
+9. Add the two lines of the same object type when a scan adds furniture that the room already has.
+10. Split the JavaScript bundle (the main chunk is 1.3 MB).
+11. Vision devices (cameras, projectors): field of view and coverage in the same 3D room.
 
 ## Notes for the next agent
 
@@ -213,7 +294,9 @@ Model numbers for the example rooms (from a temporary report, not in the repo):
 - `SoundField.levelMap` sums the room modes one axis at a time. This makes the map fast. Do not change it to a loop over all modes for each cell.
 - The Browser pane of the Claude desktop app gives no animation frames when the pane is hidden. The 3D view then stays black. Use Playwright to check the 3D view.
 - The 3D labels are sprites (`TextSprite` in `src/ui/Scene3D.tsx`). The `Html` component of drei caused React errors ("Attempted to synchronously unmount a root") with React 19.
-- Saved app state is in `localStorage` under `room-sense-v1`. Photos are in IndexedDB.
+- Saved app state is in `localStorage` under `room-sense-v1`. The API key for the scan is in `localStorage` under `room-sense-anthropic-key`. Photos are in IndexedDB: the index `room-sense-photos-v2` and one `room-sense-photo-v2-<id>` entry for each photo.
+- `src/scan/` has no UI code. Only `claudeVision.ts` has network code. `src/acoustics/` has no UI code and no network code.
+- A scan result is not trusted. Each new scan source must give a raw result to `buildProposal`. Do not write to the room state from a scan source.
 - The GitHub CLI (`gh`) is not installed on this computer. `git push` over HTTPS works with the stored Git credentials. The repo was made in the browser.
 - Each push to `main` publishes the site. A push with a failed test does not publish.
 - The GitHub API for a public repo needs no sign-in: `https://api.github.com/repos/capostoli/room-sense/actions/runs` gives the state of the workflow runs.
