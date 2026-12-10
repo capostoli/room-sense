@@ -1,5 +1,5 @@
 import { Line, OrbitControls } from '@react-three/drei';
-import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import {
   useCallback,
   useEffect,
@@ -18,6 +18,8 @@ import { useStore, type Movable } from '../state/store';
 import { formatLength } from '../state/units';
 import type { Analysis, MapRange } from '../state/useAnalysis';
 import { levelColor, SERIES_COLORS } from './colors';
+import { DeviceModel } from './deviceModels';
+import { DevTools, MODEL_NAME_PREFIX } from './devTools';
 import { clampViewTarget, defaultView, heightFromRay, toThree } from './viewMath';
 
 /**
@@ -43,6 +45,8 @@ const LABEL_FONT = '500 12px system-ui, -apple-system, "Segoe UI", sans-serif';
 const LABEL_HEIGHT_PX = 20;
 const LABEL_PADDING_PX = 8;
 const CAMERA_FOV_DEG = 45;
+/** The camera can come this near to its target. A small speaker then fills a large part of the view. */
+const MIN_CAMERA_DISTANCE_M = 0.25;
 /** One push of an arrow key moves the view by this fraction of the camera distance. */
 const KEY_PAN_FRACTION = 0.06;
 
@@ -71,10 +75,14 @@ interface TextSpriteProps {
   variant: 'pill' | 'plain';
   /** The place in the label that is at `position`, in units of the label size. Default: the centre. */
   center?: [number, number];
+  /** Color of a round marker before the text. The marker shows the setup (A, B, or C). */
+  dot?: string;
 }
 
+const LABEL_DOT_PX = 14;
+
 /** A text label in the 3D scene. The label has the same size on the screen at all distances. */
-function TextSprite({ text, position, variant, center }: TextSpriteProps) {
+function TextSprite({ text, position, variant, center, dot }: TextSpriteProps) {
   const viewportHeight = useThree((s) => s.size.height);
   const label = useMemo(() => {
     const ratio = Math.max(2, window.devicePixelRatio || 1);
@@ -82,7 +90,8 @@ function TextSprite({ text, position, variant, center }: TextSpriteProps) {
     const context = canvas.getContext('2d');
     if (!context) return null;
     context.font = LABEL_FONT;
-    const width = Math.ceil(context.measureText(text).width) + 2 * LABEL_PADDING_PX;
+    const dotSpace = dot ? LABEL_DOT_PX : 0;
+    const width = Math.ceil(context.measureText(text).width) + 2 * LABEL_PADDING_PX + dotSpace;
     canvas.width = width * ratio;
     canvas.height = LABEL_HEIGHT_PX * ratio;
     context.scale(ratio, ratio);
@@ -98,12 +107,18 @@ function TextSprite({ text, position, variant, center }: TextSpriteProps) {
     context.font = LABEL_FONT;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
+    if (dot) {
+      context.beginPath();
+      context.arc(LABEL_PADDING_PX + 4, LABEL_HEIGHT_PX / 2, 4, 0, 2 * Math.PI);
+      context.fillStyle = dot;
+      context.fill();
+    }
     context.fillStyle = variant === 'pill' ? '#efefef' : '#9c9c9c';
-    context.fillText(text, width / 2, LABEL_HEIGHT_PX / 2 + 0.5);
+    context.fillText(text, (width + dotSpace) / 2, LABEL_HEIGHT_PX / 2 + 0.5);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     return { texture, width };
-  }, [text, variant]);
+  }, [text, variant, dot]);
 
   useEffect(() => () => label?.texture.dispose(), [label]);
   if (!label) return null;
@@ -126,6 +141,18 @@ function TextSprite({ text, position, variant, center }: TextSpriteProps) {
       />
     </sprite>
   );
+}
+
+/**
+ * A light that stays at the camera. The side of a device that the user looks at
+ * always gets light, so that a black device shows on the dark walls.
+ */
+function Headlight() {
+  const light = useRef<THREE.DirectionalLight>(null);
+  useFrame(({ camera }) => {
+    light.current?.position.copy(camera.position);
+  });
+  return <directionalLight ref={light} intensity={1.1} />;
 }
 
 function usePhotoTexture(url: string | undefined): THREE.Texture | null {
@@ -325,6 +352,8 @@ interface DraggableProps {
   grabRadius: number;
   /** Distance from the position of the object to its top, in metres. */
   top: number;
+  /** Color of the setup that the object is a part of. The label shows it as a round marker. */
+  accent?: string;
   children: ReactNode;
 }
 
@@ -334,7 +363,7 @@ interface DraggableProps {
  * - A drag on the handle above the object, or a drag with the Shift key, changes its height only.
  * The store keeps the object in the room.
  */
-function Draggable({ item, label, position, size, grabRadius, top, children }: DraggableProps) {
+function Draggable({ item, label, position, size, grabRadius, top, accent, children }: DraggableProps) {
   const moveItem = useStore((s) => s.moveItem);
   const units = useStore((s) => s.units);
   const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null;
@@ -464,6 +493,7 @@ function Draggable({ item, label, position, size, grabRadius, top, children }: D
         position={anchor}
         center={LABEL_ABOVE_HANDLE_CENTER}
         variant="pill"
+        dot={accent}
       />
     </group>
   );
@@ -494,6 +524,58 @@ function ListenerMarker({ position, size }: { position: Vec3; size: Vec3 }) {
   );
 }
 
+/** Space between a device and the line of its floor mark, in metres. */
+const FLOOR_MARK_MARGIN_M = 0.035;
+/** Height of the floor mark above the floor, in metres. This prevents flicker with the floor. */
+const FLOOR_MARK_LIFT_M = 0.004;
+
+/**
+ * A mark on the floor below a device component, in the color of the setup (A, B, or C).
+ * The line shows the outline of the component. The arrow shows the direction of its front.
+ */
+function FloorMark({ w, d, floorY, color }: { w: number; d: number; floorY: number; color: string }) {
+  const a = w / 2 + FLOOR_MARK_MARGIN_M;
+  const b = d / 2 + FLOOR_MARK_MARGIN_M;
+  const arrow = Math.min(0.1, Math.max(0.04, w * 0.3));
+  const outline = useMemo(() => {
+    const r = Math.min(a, b, 0.06);
+    const points: Array<[number, number, number]> = [];
+    const corners: Array<[number, number, number]> = [
+      [a - r, b - r, 0],
+      [-(a - r), b - r, Math.PI / 2],
+      [-(a - r), -(b - r), Math.PI],
+      [a - r, -(b - r), 1.5 * Math.PI],
+    ];
+    for (const [cx, cz, start] of corners) {
+      for (let i = 0; i <= 8; i++) {
+        const angle = start + (i / 8) * (Math.PI / 2);
+        points.push([cx + r * Math.cos(angle), 0, cz + r * Math.sin(angle)]);
+      }
+    }
+    points.push(points[0]);
+    return points;
+  }, [a, b]);
+  const arrowShape = useMemo(() => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-arrow / 2, 0);
+    shape.lineTo(arrow / 2, 0);
+    shape.lineTo(0, arrow * 0.8);
+    shape.closePath();
+    return shape;
+  }, [arrow]);
+  return (
+    <group position={[0, floorY + FLOOR_MARK_LIFT_M, 0]}>
+      {/* The dark line below the color line keeps the mark clear on the sound map. */}
+      <Line points={outline} color="#0b0b0b" lineWidth={6} transparent opacity={0.7} />
+      <Line points={outline} color={color} lineWidth={2.5} position={[0, 0.001, 0]} />
+      <mesh position={[0, 0.001, b + 0.02]} rotation={[Math.PI / 2, 0, 0]}>
+        <shapeGeometry args={[arrowShape]} />
+        <meshBasicMaterial color={color} side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
 function DeviceMarkers({ analysis, size }: { analysis: Analysis; size: Vec3 }) {
   const setups = useStore((s) => s.setups);
   const active = analysis.active;
@@ -511,17 +593,14 @@ function DeviceMarkers({ analysis, size }: { analysis: Analysis; size: Vec3 }) {
             size={size}
             grabRadius={Math.max(0.16, Math.min(0.3, Math.max(w, h, d) * 0.6))}
             top={h / 2}
+            accent={color}
           >
+            {/* The front of the model points to +z. The rotation turns it to the direction of the component. */}
             <group rotation={[0, source.yawRad, 0]}>
-              <mesh>
-                <boxGeometry args={[w, h, d]} />
-                <meshStandardMaterial color={color} roughness={0.6} />
-              </mesh>
-              {/* The dark face is the front of the component. */}
-              <mesh position={[0, 0, d / 2 + 0.002]}>
-                <boxGeometry args={[w * 0.86, h * 0.72, 0.004]} />
-                <meshStandardMaterial color="#0b0b0b" roughness={0.9} />
-              </mesh>
+              <group name={`${MODEL_NAME_PREFIX}${source.component.role}`}>
+                <DeviceModel device={active.device} component={source.component} />
+              </group>
+              <FloorMark w={w} d={d} floorY={-source.position.z} color={color} />
             </group>
           </Draggable>
         );
@@ -688,6 +767,8 @@ export function Scene3D({ analysis }: { analysis: Analysis }) {
         <color attach="background" args={['#0b0b0b']} />
         <ambientLight intensity={1.7} />
         <directionalLight position={[3, 8, 5]} intensity={1.6} />
+        <Headlight />
+        {import.meta.env.DEV && <DevTools />}
         <RoomShell size={size} />
         <Floor size={size} map={analysis.map} range={analysis.mapRange} onProbe={setProbe} />
         <DeviceMarkers analysis={analysis} size={size} />
@@ -705,7 +786,7 @@ export function Scene3D({ analysis }: { analysis: Analysis }) {
           mouseButtons={mouseButtons}
           touches={touches}
           maxPolarAngle={Math.PI / 2 - 0.03}
-          minDistance={0.8}
+          minDistance={MIN_CAMERA_DISTANCE_M}
           maxDistance={40}
           onChange={onViewChange}
         />
