@@ -15,9 +15,10 @@ import type { LevelMap, ReflectionInfo } from '../acoustics/analysis';
 import type { SurfaceId, Vec3 } from '../acoustics/types';
 import { usePhotos } from '../state/photos';
 import { useStore, type Movable } from '../state/store';
+import { formatLength } from '../state/units';
 import type { Analysis, MapRange } from '../state/useAnalysis';
 import { levelColor, SERIES_COLORS } from './colors';
-import { clampViewTarget, defaultView, toThree } from './viewMath';
+import { clampViewTarget, defaultView, heightFromRay, toThree } from './viewMath';
 
 /**
  * The 3D view. Room coordinates (x = width, y = depth, z = height) change to
@@ -45,15 +46,35 @@ const CAMERA_FOV_DEG = 45;
 /** One push of an arrow key moves the view by this fraction of the camera distance. */
 const KEY_PAN_FRACTION = 0.06;
 
+/** The height handle is a round button with a double arrow. Sizes are in screen pixels. */
+const HANDLE_SIZE_PX = 40;
+const HANDLE_DISC_PX = 26;
+/** Distance from the top of an object to the anchor of its handle and its label, in metres. */
+const HANDLE_GAP_M = 0.03;
+/**
+ * Where the anchor is in the handle sprite and in the label sprite, in units of the sprite size.
+ * The anchor is at the bottom edge of the handle. Thus the handle is fully above the object at all
+ * camera distances, and it does not cover the centre of a small object.
+ */
+const HANDLE_CENTER: [number, number] = [0.5, 0];
+const LABEL_ABOVE_HANDLE_CENTER: [number, number] = [0.5, -1.8];
+
+/** With sizeAttenuation off, a sprite scale of 2 * tan(fov / 2) fills the height of the view. */
+function pixelScale(viewportHeight: number): number {
+  return (2 * Math.tan((CAMERA_FOV_DEG * Math.PI) / 360)) / viewportHeight;
+}
+
 interface TextSpriteProps {
   text: string;
   position: [number, number, number];
   /** pill: light text on a dark background. plain: grey text with no background. */
   variant: 'pill' | 'plain';
+  /** The place in the label that is at `position`, in units of the label size. Default: the centre. */
+  center?: [number, number];
 }
 
 /** A text label in the 3D scene. The label has the same size on the screen at all distances. */
-function TextSprite({ text, position, variant }: TextSpriteProps) {
+function TextSprite({ text, position, variant, center }: TextSpriteProps) {
   const viewportHeight = useThree((s) => s.size.height);
   const label = useMemo(() => {
     const ratio = Math.max(2, window.devicePixelRatio || 1);
@@ -87,11 +108,11 @@ function TextSprite({ text, position, variant }: TextSpriteProps) {
   useEffect(() => () => label?.texture.dispose(), [label]);
   if (!label) return null;
 
-  // With sizeAttenuation off, a scale of 2 * tan(fov / 2) fills the height of the view.
-  const pixel = (2 * Math.tan((CAMERA_FOV_DEG * Math.PI) / 360)) / viewportHeight;
+  const pixel = pixelScale(viewportHeight);
   return (
     <sprite
       position={position}
+      center={center ?? [0.5, 0.5]}
       scale={[label.width * pixel, LABEL_HEIGHT_PX * pixel, 1]}
       renderOrder={10}
       raycast={() => null}
@@ -251,103 +272,224 @@ function RoomShell({ size }: { size: Vec3 }) {
   );
 }
 
+type DragKind = 'move' | 'height';
+
+type HandleState = 'idle' | 'hover' | 'active';
+
+/** Draw the height handle: a disc with an arrow that points up and down. */
+function drawHandle(state: HandleState): THREE.CanvasTexture | null {
+  const ratio = Math.max(2, window.devicePixelRatio || 1);
+  const canvas = document.createElement('canvas');
+  canvas.width = HANDLE_SIZE_PX * ratio;
+  canvas.height = HANDLE_SIZE_PX * ratio;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.scale(ratio, ratio);
+  const c = HANDLE_SIZE_PX / 2;
+  context.beginPath();
+  context.arc(c, c, HANDLE_DISC_PX / 2 - 0.5, 0, 2 * Math.PI);
+  context.fillStyle = state === 'active' ? '#338ced' : 'rgba(11, 11, 11, 0.85)';
+  context.fill();
+  context.strokeStyle = state === 'idle' ? 'rgba(255, 255, 255, 0.45)' : '#efefef';
+  context.lineWidth = state === 'idle' ? 1 : 1.5;
+  context.stroke();
+  // The arrow: a line with a head at each end.
+  const ink = state === 'active' ? '#0b0b0b' : '#efefef';
+  context.strokeStyle = ink;
+  context.fillStyle = ink;
+  context.lineWidth = 1.6;
+  context.beginPath();
+  context.moveTo(c, c - 4);
+  context.lineTo(c, c + 4);
+  context.stroke();
+  for (const sign of [-1, 1]) {
+    context.beginPath();
+    context.moveTo(c, c + sign * 9);
+    context.lineTo(c - 4.5, c + sign * 3.5);
+    context.lineTo(c + 4.5, c + sign * 3.5);
+    context.closePath();
+    context.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 interface DraggableProps {
   item: Movable;
+  /** The name on the label. */
+  label: string;
   position: Vec3;
   size: Vec3;
   /** Radius of the area that the pointer can take hold of, in metres. */
   grabRadius: number;
+  /** Distance from the position of the object to its top, in metres. */
+  top: number;
   children: ReactNode;
 }
 
-/** An object that the user can move in a horizontal plane with the pointer. */
-function Draggable({ item, position, size, grabRadius, children }: DraggableProps) {
+/**
+ * An object that the user can move with the pointer.
+ * - A drag on the object moves it in a horizontal plane.
+ * - A drag on the handle above the object, or a drag with the Shift key, changes its height only.
+ * The store keeps the object in the room.
+ */
+function Draggable({ item, label, position, size, grabRadius, top, children }: DraggableProps) {
   const moveItem = useStore((s) => s.moveItem);
+  const units = useStore((s) => s.units);
   const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null;
+  const viewportHeight = useThree((s) => s.size.height);
   const plane = useMemo(() => new THREE.Plane(), []);
   const hit = useMemo(() => new THREE.Vector3(), []);
-  const offset = useRef({ x: 0, z: 0 });
-  const dragging = useRef(false);
-  const [hovered, setHovered] = useState(false);
+  const handleRef = useRef<THREE.Sprite>(null);
+  const drag = useRef<{ kind: 'move'; x: number; z: number } | { kind: 'height'; offset: number } | null>(
+    null,
+  );
+  const [hover, setHover] = useState<DragKind | null>(null);
+  const [active, setActive] = useState<DragKind | null>(null);
   const three = toThree(position, size);
 
+  const handleState: HandleState = active === 'height' ? 'active' : hover === 'height' ? 'hover' : 'idle';
+  const handleTexture = useMemo(() => drawHandle(handleState), [handleState]);
+  useEffect(() => () => handleTexture?.dispose(), [handleTexture]);
+
   useEffect(() => {
-    document.body.style.cursor = hovered ? 'grab' : '';
+    const kind = active ?? hover;
+    document.body.style.cursor =
+      kind === 'height' ? 'ns-resize' : kind === 'move' ? (active ? 'grabbing' : 'grab') : '';
     return () => {
       document.body.style.cursor = '';
     };
-  }, [hovered]);
+  }, [hover, active]);
+
+  /** The handle and the Shift key change the height. All other drags move the object on its level. */
+  const kindOf = (e: ThreeEvent<PointerEvent>): DragKind =>
+    e.nativeEvent.shiftKey || e.intersections.some((i) => i.object === handleRef.current)
+      ? 'height'
+      : 'move';
+
+  const heightAt = (e: ThreeEvent<PointerEvent>): number | null =>
+    heightFromRay({ origin: e.ray.origin.toArray(), direction: e.ray.direction.toArray() }, three);
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     // Only the primary button moves an object. The other buttons move the camera.
     if (e.button !== 0) return;
     e.stopPropagation();
     (e.target as Element).setPointerCapture(e.pointerId);
-    plane.set(UP, -three[1]);
-    if (e.ray.intersectPlane(plane, hit)) {
-      offset.current = { x: hit.x - three[0], z: hit.z - three[2] };
+    const kind = kindOf(e);
+    if (kind === 'height') {
+      const height = heightAt(e);
+      drag.current = { kind, offset: height === null ? 0 : height - three[1] };
+    } else {
+      plane.set(UP, -three[1]);
+      const found = e.ray.intersectPlane(plane, hit);
+      drag.current = { kind, x: found ? hit.x - three[0] : 0, z: found ? hit.z - three[2] : 0 };
     }
-    dragging.current = true;
+    setActive(kind);
     if (controls) controls.enabled = false;
   };
 
   const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
-    if (!dragging.current) return;
+    const current = drag.current;
+    if (!current) {
+      setHover(kindOf(e));
+      return;
+    }
     e.stopPropagation();
-    if (e.ray.intersectPlane(plane, hit)) {
+    if (current.kind === 'height') {
+      const height = heightAt(e);
+      if (height !== null) moveItem(item, { z: height - current.offset });
+    } else if (e.ray.intersectPlane(plane, hit)) {
       moveItem(item, {
-        x: hit.x - offset.current.x + size.x / 2,
-        y: hit.z - offset.current.z + size.y / 2,
+        x: hit.x - current.x + size.x / 2,
+        y: hit.z - current.z + size.y / 2,
       });
     }
   };
 
   const onPointerUp = (e: ThreeEvent<PointerEvent>) => {
-    if (!dragging.current) return;
+    if (!drag.current) return;
     e.stopPropagation();
     (e.target as Element).releasePointerCapture(e.pointerId);
-    dragging.current = false;
+    drag.current = null;
+    setActive(null);
     if (controls) controls.enabled = true;
   };
+
+  const pointerHandlers = {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel: onPointerUp,
+    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      setHover(kindOf(e));
+    },
+    onPointerOut: () => setHover(null),
+  };
+
+  const anchor: [number, number, number] = [0, top + HANDLE_GAP_M, 0];
+  const pixel = pixelScale(viewportHeight);
+  const showArea = active === 'move' || (!active && hover === 'move');
 
   return (
     <group position={three}>
       {children}
       {/* A line to the floor shows the height of the object. */}
       <Line points={[[0, 0, 0], [0, -three[1], 0]]} color={EDGE_COLOR} lineWidth={1} />
-      <mesh
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHovered(true);
-        }}
-        onPointerOut={() => setHovered(false)}
-      >
+      <mesh {...pointerHandlers}>
         <sphereGeometry args={[grabRadius, 16, 12]} />
-        <meshBasicMaterial transparent opacity={hovered ? 0.12 : 0} depthWrite={false} color="#ffffff" />
+        <meshBasicMaterial transparent opacity={showArea ? 0.12 : 0} depthWrite={false} color="#ffffff" />
       </mesh>
+      {handleTexture && (
+        <sprite
+          ref={handleRef}
+          position={anchor}
+          center={HANDLE_CENTER}
+          scale={[HANDLE_SIZE_PX * pixel, HANDLE_SIZE_PX * pixel, 1]}
+          renderOrder={11}
+          {...pointerHandlers}
+        >
+          <spriteMaterial
+            map={handleTexture}
+            sizeAttenuation={false}
+            depthTest={false}
+            transparent
+            toneMapped={false}
+          />
+        </sprite>
+      )}
+      <TextSprite
+        text={active === 'height' ? `${label}, height ${formatLength(position.z, units, 2)}` : label}
+        position={anchor}
+        center={LABEL_ABOVE_HANDLE_CENTER}
+        variant="pill"
+      />
     </group>
   );
 }
 
-function Label({ text, y }: { text: string; y: number }) {
-  return <TextSprite text={text} position={[0, y, 0]} variant="pill" />;
-}
+/** Radius of the head of the listener figure, in metres. The listener position is the centre of the head. */
+const LISTENER_HEAD_M = 0.1;
 
 function ListenerMarker({ position, size }: { position: Vec3; size: Vec3 }) {
   return (
-    <Draggable item="listener" position={position} size={size} grabRadius={0.28}>
+    <Draggable
+      item="listener"
+      label="Listener"
+      position={position}
+      size={size}
+      grabRadius={0.28}
+      top={LISTENER_HEAD_M}
+    >
       <mesh>
-        <sphereGeometry args={[0.1, 24, 16]} />
+        <sphereGeometry args={[LISTENER_HEAD_M, 24, 16]} />
         <meshStandardMaterial color={LISTENER_COLOR} roughness={0.7} />
       </mesh>
       <mesh position={[0, -0.27, 0]}>
         <cylinderGeometry args={[0.17, 0.13, 0.3, 24]} />
         <meshStandardMaterial color={LISTENER_COLOR} roughness={0.7} />
       </mesh>
-      <Label text="Listener" y={0.26} />
     </Draggable>
   );
 }
@@ -364,9 +506,11 @@ function DeviceMarkers({ analysis, size }: { analysis: Analysis; size: Vec3 }) {
           <Draggable
             key={source.component.role}
             item={source.component.role}
+            label={source.component.label}
             position={source.position}
             size={size}
             grabRadius={Math.max(0.16, Math.min(0.3, Math.max(w, h, d) * 0.6))}
+            top={h / 2}
           >
             <group rotation={[0, source.yawRad, 0]}>
               <mesh>
@@ -379,7 +523,6 @@ function DeviceMarkers({ analysis, size }: { analysis: Analysis; size: Vec3 }) {
                 <meshStandardMaterial color="#0b0b0b" roughness={0.9} />
               </mesh>
             </group>
-            <Label text={source.component.label} y={h / 2 + 0.14} />
           </Draggable>
         );
       })}

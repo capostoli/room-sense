@@ -184,7 +184,10 @@ export function DevicePanel({ analysis }: { analysis: Analysis }) {
       </Section>
 
       <Section title="5. Put the device in the room">
-        <p className="help">Move the device and the listener with the pointer in the 3D view.</p>
+        <p className="help">
+          In the 3D view, drag the device or the listener to move it. Drag the arrow above it to change
+          its height. A drag with the Shift key also changes the height.
+        </p>
         <div className="position-row">
           <span className="position-name">Listener</span>
           <NumberField

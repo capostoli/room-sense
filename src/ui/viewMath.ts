@@ -47,3 +47,36 @@ export function clampViewTarget(target: Triple, size: Vec3): Triple {
     clamp(target[2], -size.y / 2, size.y / 2),
   ];
 }
+
+/** A pointer ray in view coordinates. The direction has a length of 1. */
+export interface Ray {
+  /** The start of the ray. For a perspective camera this is the camera position. */
+  origin: Triple;
+  direction: Triple;
+}
+
+/** Below this horizontal distance in metres, the camera is directly above or below the point. */
+const MIN_HORIZONTAL_M = 1e-3;
+/** Below this value, the ray is parallel to the plane or goes away from it. */
+const MIN_APPROACH = 1e-4;
+
+/**
+ * The height at which a pointer ray meets the vertical plane that goes
+ * through `point` and faces the camera. A height drag uses this value: the
+ * object moves along the vertical axis only, and it stays below the pointer.
+ *
+ * The result is null when there is no useful answer: the camera is directly
+ * above or below the point, or the ray does not go to the plane.
+ */
+export function heightFromRay(ray: Ray, point: Triple): number | null {
+  // The plane normal is the horizontal direction from the point to the camera.
+  const nx = ray.origin[0] - point[0];
+  const nz = ray.origin[2] - point[2];
+  const horizontal = Math.hypot(nx, nz);
+  if (horizontal < MIN_HORIZONTAL_M) return null;
+  // Speed of the ray along the normal. A negative value goes to the plane.
+  const approach = (ray.direction[0] * nx + ray.direction[2] * nz) / horizontal;
+  if (approach > -MIN_APPROACH) return null;
+  const distance = horizontal / -approach;
+  return ray.origin[1] + ray.direction[1] * distance;
+}

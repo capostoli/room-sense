@@ -5,6 +5,67 @@ Last update: 2026-12-10. Branch: `main`. Version: 0.1.0.
 - Repo: https://github.com/capostoli/room-sense (public)
 - Live site: https://capostoli.github.io/room-sense/
 
+## Work in progress on the branch `claude/scan-step-height-pan-models-9a95a3`
+
+This branch is not merged and not pushed. `main` and the live site do not have these changes.
+
+| Item | State | Commit |
+|---|---|---|
+| 3. Camera pan, drag mode control, view reset | Done and verified | `18cbeac` |
+| Research: room scans from photos (`docs/room-scan-research.md`) | Done. The owner must select a scan option before item 2 starts | `8580ae5` |
+| 1. Height change by drag | Done and verified | this commit |
+| 4. Devices look like their physical equivalents | Not started | |
+| 2. "Add photos of your room" as the first step, with a scan | Not started. Waits for the decision of the owner | |
+
+### Verification of items 3 and 1
+
+Commands, run in the worktree on 2026-12-10 after item 1:
+
+| Command | Result |
+|---|---|
+| `npx tsc --noEmit` | exit 0, no messages |
+| `npx vitest run` | `Test Files 3 passed (3)`, `Tests 65 passed (65)` |
+| `npm run build` | `built in 1.36s`, exit 0. The warning for the 1.25 MB bundle stays. |
+
+Browser checks with Playwright, dev server on port 5183, at 1600 x 1000 and at 390 x 844. 0 console errors in each run. The check scripts are not in the repo.
+
+| Check (item 3) | Result at 1600 x 1000 |
+|---|---|
+| Rotate mode, left drag | Camera moved 4.74 m. Target moved 0. |
+| Rotate mode, right drag | Target moved 0.82 m. |
+| "Reset view" | Target error 0. Camera error 0. |
+| Pan mode, left drag | Target moved 0.87 m. |
+| Pan mode, right drag | Camera moved 3.89 m. Target moved 0. |
+| Pan limit, six long drags to one side | Target stopped at (0.762, 0, -1.219), a corner of the room box. |
+| Pan mode, left drag on the listener | Listener moved from (0.76, 1.90) to (1.10, 2.08). Camera moved 0. |
+| Right drag that starts on the listener | Listener moved 0. Camera moved 2.99 m. |
+| Arrow keys with the focus on the 3D view | Left, two times: target moved 0.55 m. Up: 0.28 m. |
+| Pointer across the floor, and room width 5 ft to 6 ft | Target moved 0 (a pan stays). |
+| 390 x 844 | Pan left drag 0.64 m. Rotate right drag 0.42 m. Reset error 0. No horizontal page scroll. |
+
+| Check (item 1) | Result at 1600 x 1000 |
+|---|---|
+| Listener, normal drag | (0.76, 1.90, 1.60) to (0.961, 1.994, 1.60). `z` did not change. |
+| Listener, drag on the handle | `z` 1.60 to 1.257. `x` and `y` did not change. |
+| Listener, Shift and drag on the body | `z` 1.257 to 1.525. `x` and `y` did not change. |
+| Listener, handle drag far up, then far down | `z` 2.388 (room height 2.438 less 0.05), then 0.05. |
+| Soundbar, normal drag | (1.98, 0.20, 0.60) to (2.873, 0.802, 0.60). `z` did not change. |
+| Soundbar, drag on the handle | `z` 0.60 to 1.458. `x` and `y` did not change. |
+| Soundbar, Shift and drag on the body | `z` 1.458 to 0.812. `x` and `y` did not change. |
+| Cursor | `ns-resize` on the handle and in a height drag. `grab` on the body. |
+| Label in a height drag (screenshot) | "Soundbar, height 4.78 ft". |
+| Height field in the panel after the drags | 2.66 ft. Stored value 0.812 m = 2.66 ft. |
+| Camera during the object drags | Moved 0. |
+| 390 x 844 | The same checks passed. |
+
+### Notes from this work
+
+- The first version of the handle covered the centre of a thin object when the camera was far away. A normal drag on the soundbar then changed the height. The handle is now fully above the object.
+- After "Reset view", the damping of the camera controls continued the last motion. The reset now clears that motion first.
+- The 3D view element (`.scene`) has the attributes `data-view-target` and `data-view-camera`. Browser checks read the camera state from them.
+- The Playwright browser is a window on the desktop. When another window covers it, the page gets no animation frames and a check gives wrong numbers. A check must wait on `requestAnimationFrame`, and it must call `page.bringToFront()` first.
+- Port 5173 was in use by another session. This worktree used port 5183 (`npm run dev -- --port 5183`).
+
 ## Goal of the product
 
 A customer knows the rooms in their home. They have photos and measurements. The product shows the room in 3D and shows how an audio device will sound there, before the customer buys the device. Vision devices can come later.
