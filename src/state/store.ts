@@ -10,6 +10,7 @@ import type {
   Vec3,
 } from '../acoustics/types';
 import { DEVICES } from '../data/devices';
+import { MAX_ROOM_M, MIN_ROOM_M } from '../data/limits';
 import { PRESETS, type Placement, type Placements, type Scene, type Setup } from '../data/presets';
 import type { Units } from './units';
 
@@ -31,8 +32,6 @@ const RELATED_CATEGORIES: Record<DeviceCategory, DeviceCategory[]> = {
 };
 /** Smallest distance between an object and a wall, in metres. */
 const WALL_MARGIN_M = 0.05;
-const MIN_ROOM_M = 1;
-const MAX_ROOM_M = 15;
 
 interface AppState extends Scene {
   presetId: string;
