@@ -1,6 +1,15 @@
 import { Line, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import * as THREE from 'three';
 import type { LevelMap, ReflectionInfo } from '../acoustics/analysis';
 import type { SurfaceId, Vec3 } from '../acoustics/types';
@@ -8,14 +17,13 @@ import { usePhotos } from '../state/photos';
 import { useStore, type Movable } from '../state/store';
 import type { Analysis, MapRange } from '../state/useAnalysis';
 import { levelColor, SERIES_COLORS } from './colors';
+import { clampViewTarget, defaultView, toThree } from './viewMath';
 
 /**
  * The 3D view. Room coordinates (x = width, y = depth, z = height) change to
  * three.js coordinates (x, height, depth) with the centre of the floor at the origin.
+ * See `toThree` in viewMath.ts.
  */
-function toThree(p: Vec3, size: Vec3): [number, number, number] {
-  return [p.x - size.x / 2, p.z, p.y - size.y / 2];
-}
 
 /** The surfaces have no shading. Each surface has a different grey so that the room shape is clear. */
 const SURFACE_COLORS: Record<SurfaceId, string> = {
@@ -34,6 +42,8 @@ const LABEL_FONT = '500 12px system-ui, -apple-system, "Segoe UI", sans-serif';
 const LABEL_HEIGHT_PX = 20;
 const LABEL_PADDING_PX = 8;
 const CAMERA_FOV_DEG = 45;
+/** One push of an arrow key moves the view by this fraction of the camera distance. */
+const KEY_PAN_FRACTION = 0.06;
 
 interface TextSpriteProps {
   text: string;
@@ -269,6 +279,8 @@ function Draggable({ item, position, size, grabRadius, children }: DraggableProp
   }, [hovered]);
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    // Only the primary button moves an object. The other buttons move the camera.
+    if (e.button !== 0) return;
     e.stopPropagation();
     (e.target as Element).setPointerCapture(e.pointerId);
     plane.set(UP, -three[1]);
@@ -429,21 +441,106 @@ export function Scene3D({ analysis }: { analysis: Analysis }) {
   const size = useStore((s) => s.room.size);
   const listener = useStore((s) => s.listener);
   const presetId = useStore((s) => s.presetId);
+  const dragMode = useStore((s) => s.dragMode);
+  const viewResetCount = useStore((s) => s.viewResetCount);
   const [probe, setProbe] = useState<number | null>(null);
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
 
-  const span = Math.max(size.x, size.y, size.z);
-  const cameraPosition: [number, number, number] = [
-    span * 0.5,
-    size.z + span * 0.5,
-    size.y / 2 + span * 0.95,
-  ];
+  const view = useMemo(() => defaultView(size), [size]);
+
+  // The second button, and a second finger, always give the other camera action.
+  const mouseButtons = useMemo(
+    () => ({
+      LEFT: dragMode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: dragMode === 'pan' ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
+    }),
+    [dragMode],
+  );
+  const touches = useMemo(
+    () => ({
+      ONE: dragMode === 'pan' ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    }),
+    [dragMode],
+  );
+
+  /** Keep the camera target in the room, and show the camera state to tests. */
+  const onViewChange = useCallback(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const camera = controls.object;
+    const target = controls.target;
+    const [x, y, z] = clampViewTarget([target.x, target.y, target.z], size);
+    if (x !== target.x || y !== target.y || z !== target.z) {
+      // Move the camera by the same distance, so that the direction of the view does not change.
+      camera.position.x += x - target.x;
+      camera.position.y += y - target.y;
+      camera.position.z += z - target.z;
+      target.set(x, y, z);
+    }
+    const element = sceneRef.current;
+    if (element) {
+      element.dataset.viewTarget = target.toArray().map((v) => v.toFixed(3)).join(',');
+      element.dataset.viewCamera = camera.position.toArray().map((v) => v.toFixed(3)).join(',');
+    }
+  }, [size]);
+
+  const lastReset = useRef(viewResetCount);
+  useEffect(() => {
+    if (lastReset.current === viewResetCount) return;
+    lastReset.current = viewResetCount;
+    const controls = controlsRef.current;
+    if (!controls) return;
+    // An update with no damping applies the remaining motion of the last drag and then clears it.
+    // Without this step, the view continues to move after the reset.
+    const damping = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = damping;
+    controls.object.position.set(...view.position);
+    controls.target.set(...view.target);
+    controls.update();
+  }, [viewResetCount, view]);
+
+  /** The arrow keys move the view when the 3D view has the keyboard focus. */
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const controls = controlsRef.current;
+    if (!controls || e.altKey || e.ctrlKey || e.metaKey) return;
+    let right = 0;
+    let up = 0;
+    if (e.key === 'ArrowLeft') right = -1;
+    else if (e.key === 'ArrowRight') right = 1;
+    else if (e.key === 'ArrowUp') up = 1;
+    else if (e.key === 'ArrowDown') up = -1;
+    else return;
+    e.preventDefault();
+    const camera = controls.object;
+    const step = camera.position.distanceTo(controls.target) * KEY_PAN_FRACTION;
+    const move = new THREE.Vector3()
+      .setFromMatrixColumn(camera.matrix, 0)
+      .multiplyScalar(right * step)
+      .add(new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1).multiplyScalar(up * step));
+    controls.target.add(move);
+    camera.position.add(move);
+    controls.update();
+  };
 
   return (
-    <div className="scene">
+    <div
+      ref={sceneRef}
+      className="scene"
+      role="application"
+      tabIndex={0}
+      aria-label="3D view of the room"
+      aria-describedby="view-help"
+      onKeyDown={onKeyDown}
+    >
       <Canvas
         key={presetId}
         dpr={[1, 2]}
-        camera={{ position: cameraPosition, fov: CAMERA_FOV_DEG, near: 0.05, far: 200 }}
+        camera={{ position: view.position, fov: CAMERA_FOV_DEG, near: 0.05, far: 200 }}
       >
         <color attach="background" args={['#0b0b0b']} />
         <ambientLight intensity={1.7} />
@@ -459,11 +556,15 @@ export function Scene3D({ analysis }: { analysis: Analysis }) {
           size={size}
         />
         <OrbitControls
+          ref={controlsRef}
           makeDefault
-          target={[0, size.z * 0.4, 0]}
+          target={view.target}
+          mouseButtons={mouseButtons}
+          touches={touches}
           maxPolarAngle={Math.PI / 2 - 0.03}
           minDistance={0.8}
           maxDistance={40}
+          onChange={onViewChange}
         />
       </Canvas>
       {analysis.map && (

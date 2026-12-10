@@ -15,6 +15,9 @@ import type { Units } from './units';
 
 export type MapBand = 'off' | 'bass' | 'mid' | 'treble';
 
+/** What a drag with the left button, or with one finger, does in the 3D view. */
+export type DragMode = 'rotate' | 'pan';
+
 /** What the user can move in the 3D view. */
 export type Movable = 'listener' | ComponentRole;
 
@@ -37,6 +40,9 @@ interface AppState extends Scene {
   activeSetupId: string;
   mapBand: MapBand;
   showReflections: boolean;
+  dragMode: DragMode;
+  /** The 3D view goes back to its start position when this number changes. */
+  viewResetCount: number;
 
   loadPreset: (id: string) => void;
   setUnits: (units: Units) => void;
@@ -57,6 +63,8 @@ interface AppState extends Scene {
   setActiveSetup: (setupId: string) => void;
   setMapBand: (band: MapBand) => void;
   setShowReflections: (show: boolean) => void;
+  setDragMode: (mode: DragMode) => void;
+  resetView: () => void;
 }
 
 function uid(): string {
@@ -99,6 +107,8 @@ export const useStore = create<AppState>()(
       activeSetupId: firstPreset.scene.setups[0].id,
       mapBand: 'mid',
       showReflections: true,
+      dragMode: 'rotate',
+      viewResetCount: 0,
 
       loadPreset: (id) =>
         set(() => {
@@ -216,6 +226,8 @@ export const useStore = create<AppState>()(
       setActiveSetup: (setupId) => set({ activeSetupId: setupId }),
       setMapBand: (mapBand) => set({ mapBand }),
       setShowReflections: (showReflections) => set({ showReflections }),
+      setDragMode: (dragMode) => set({ dragMode }),
+      resetView: () => set((state) => ({ viewResetCount: state.viewResetCount + 1 })),
     }),
     {
       name: 'room-sense-v1',
