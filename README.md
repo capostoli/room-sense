@@ -1,0 +1,129 @@
+# Room Sense
+
+See how an audio device will sound in your room before you buy it.
+
+Today, the only sure way to know how a speaker sounds in your home is to buy it and put it in the room. Room Sense gives an estimate first. You give the room measurements, the surface finishes, and your photos. The app shows the room in 3D and calculates how each device sounds at your listening position.
+
+## Status
+
+Version 0.1.0, first version, 2026-12-10.
+
+The results are model estimates. They were not compared with measurements in real rooms. Read the section "Limits" before you use the numbers.
+
+## Start
+
+Node.js 22 or later is necessary.
+
+```powershell
+npm install
+```
+
+```powershell
+npm run dev
+```
+
+Then open http://localhost:5173 in a browser.
+
+Other commands:
+
+| Command | Function |
+|---|---|
+| `npm test` | Run the tests (Vitest) |
+| `npm run typecheck` | Run the TypeScript check |
+| `npm run build` | Run the TypeScript check and make the production build in `dist/` |
+
+## How to use the app
+
+1. Choose an example room: bathroom speaker, TV sound, or desk speakers.
+2. Change the width, depth, and height to the measurements of your room. Feet and metres are available.
+3. Select the finish of each surface. Add a photo of each surface. Add windows, doors, rugs, people, and furniture.
+4. Choose a maximum of three devices to compare.
+5. Move the device and the listener with the pointer in the 3D view. Set the heights and the direction in the panel.
+
+The app shows:
+
+- A sound map on the floor of the 3D view, for bass, voice range, or treble. The map shows the level at ear height.
+- The paths of the first reflections from the walls, the floor, and the ceiling.
+- A chart of the level against frequency at the listener position, with one line for each device.
+- A comparison table: level, bass reach, bass level, direct-to-reverberant ratio, clarity, price.
+- The reverberation time of the room for each octave band.
+- Findings in plain language.
+- The source of each device value.
+
+Photos stay on your computer. The app keeps them in the browser database (IndexedDB) and sends them to no server.
+
+## How the estimate works
+
+| Part | Method | Reference |
+|---|---|---|
+| Reverberation time | Norris-Eyring equation, from the surface areas and absorption coefficients. The Sabine value shows in the chart tooltip. | [Wikipedia, Reverberation](https://en.wikipedia.org/wiki/Reverberation) |
+| Transition frequency | Schroeder frequency, f = 2000 sqrt(T / V), with limits of 80 Hz and 800 Hz | [Wikipedia, Room modes](https://en.wikipedia.org/wiki/Room_modes) |
+| Level above the transition frequency | Direct sound plus an even reverberant field (Hopkins-Stryker equation with the room constant) | [Z. R. Jensen, BYU thesis, 2016](https://physics.byu.edu/docs/thesis/1305) |
+| Level below the transition frequency | Sum of the room modes of a rectangular room, with damping from the reverberation time | Kuttruff, Room Acoustics, chapter 3 (book, not checked online) |
+| Reflections | Image source method, first order | [Allen and Berkley, J. Acoust. Soc. Am. 65(4), 1979](https://jontalle.web.engr.illinois.edu/Public/Allen-pdf/AllenBerkley79.pdf) |
+| Clarity C50 | ISO 3382-1 definition, with an exponential decay of the reverberant sound | [I-Simpa documentation](https://i-simpa-wiki.readthedocs.io/fr/latest/room_acoustics_parameters.html) |
+| Reference range for reverberation time | 0.2 s to 0.4 s for a reference listening room | [EBU Tech 3276, section 2.3](https://tech.ebu.ch/docs/tech/tech3276.pdf) |
+
+The device model uses three values for each device component: the maximum level at 1 m, the low limit, and the high limit of the frequency range. The response is flat between the limits. The directivity comes from the driver size.
+
+The two level models agree. A test compares the mean of the room mode model with the diffuse field equation, and the difference is less than 1 dB (`src/acoustics/engine.test.ts`).
+
+## Data and evidence
+
+### Surfaces and objects
+
+The absorption coefficients are in `src/data/materials.ts`. Each material has its source. The primary source is the table of Acoustical Surfaces (Acoustics 101). Other sources are akustik.ua, sengpielaudio, and Montana State University (EELE 217).
+
+### Devices
+
+The catalog is in `src/data/devices.ts`. It has 13 devices. Each value has one of three labels in the app:
+
+| Label | Meaning |
+|---|---|
+| Maker data | Published by the maker of the device |
+| Third party | Measured or reported by a reviewer or a retailer |
+| Assumed | An estimate or a model assumption. No published value was found. |
+
+Each value that is not an assumption has a source link and a flag `verified`. `verified: true` means that the value was read on the source page or in the source PDF. `verified: false` means that the value was seen only in search result text for that page.
+
+Important facts about the device data:
+
+- RTINGS shows its measured values only to members. The RTINGS values in the catalog (JBL Clip 5, JBL Charge 6, Bose SoundLink Flex, Sony BRAVIA Theater Bar 8) come from search result text. They were not verified on the RTINGS pages.
+- Six devices have no measured maximum level. For these devices the app estimates the level from the rated power. The estimate is a straight-line fit to the six catalog devices that have a third-party level. The typical error of the fit is 2.1 dB. See `src/data/splEstimate.ts`.
+- Sony and Bose publish no frequency range. Dell publishes no data for the monitor speakers. The app shows the assumptions for these devices.
+
+A commercial product needs a licensed source of measured device data, or its own measurements.
+
+## Limits
+
+- The results are estimates. They were not compared with measurements in real rooms.
+- The room is a rectangular box. The model does not include alcoves, open doors, or sloped ceilings.
+- Above the transition frequency, the model uses the direct sound and an even reverberant field. In a room with furniture, the level decreases more with distance than the model shows.
+- Below the transition frequency, the model uses room modes with hard, airtight walls. Real walls move and leak. This decreases the bass gain at the lowest frequencies.
+- The absorption data starts at 125 Hz. The model uses the 125 Hz values for lower frequencies.
+- The device data gives a maximum level and the limits of the frequency range. The model uses a flat response between the limits. Real devices are not flat.
+- All channels of a system play the same signal. A film soundtrack sends less sound to the rear speakers.
+- The model does not include distortion or the automatic level limits of a device at maximum volume.
+- A photo shows flat on its surface. The app does not make a 3D model from the photos.
+- The device catalog is fixed. The app does not search the web for devices.
+
+## Project structure
+
+```
+src/
+  acoustics/     Sound model. No UI code. Tests are in engine.test.ts.
+    room.ts            surface areas and absorption
+    reverb.ts          reverberation time, Schroeder frequency, critical distance
+    modes.ts           room modes and the mode sum
+    imageSource.ts     reflection paths
+    directivity.ts     directivity model
+    deviceResponse.ts  frequency response model of a device
+    analysis.ts        sound field, level map, listener metrics
+  data/          Materials, devices, example rooms, references. Tests are in data.test.ts.
+  state/         App state (zustand), photo storage, the analysis hook
+  ui/            3D view (three.js with react-three-fiber), panels, charts
+```
+
+## Next steps
+
+See `HANDOFF.md` for the current state and the task list.
