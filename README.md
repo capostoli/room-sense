@@ -4,6 +4,8 @@ See how an audio device will sound in your room before you buy it.
 
 Today, the only sure way to know how a speaker sounds in your home is to buy it and put it in the room. Room Sense gives an estimate first. You give the room measurements, the surface finishes, and your photos. The app shows the room in 3D and calculates how each device sounds at your listening position.
 
+Live site: https://capostoli.github.io/room-sense/
+
 ## Status
 
 Version 0.1.0, first version, 2026-12-10.
@@ -31,6 +33,12 @@ Other commands:
 | `npm test` | Run the tests (Vitest) |
 | `npm run typecheck` | Run the TypeScript check |
 | `npm run build` | Run the TypeScript check and make the production build in `dist/` |
+
+## Deploy
+
+Each push to `main` starts the workflow `.github/workflows/deploy.yml` on GitHub. The workflow runs the tests and the build. Then it publishes the `dist/` folder to GitHub Pages. If a test fails, the workflow does not publish.
+
+The build uses relative asset paths (`base: './'` in `vite.config.ts`). Thus the site works in the sub-folder `/room-sense/` and continues to work if the repo name changes.
 
 ## How to use the app
 
