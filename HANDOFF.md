@@ -159,6 +159,13 @@ Measured model sizes that are not equal to `sizeM` (millimetres):
 - The first scan in the dev server loaded the page again: Vite found the Anthropic SDK late. `optimizeDeps.include` in `vite.config.ts` prevents this.
 - React runs the start effect two times in a development build. The first version of the photo migration then made each photo two times. `usePhotos.load` now runs one time for each page.
 - The SDK sends the API key in the `Authorization` header, not in `x-api-key`. The first version of the check script looked at the wrong header.
+
+Changes to the browser check scripts during the work. The scripts are not in the repo and are not the Vitest tests. A reviewer must know about these changes, because each one changed what a check looked at:
+
+- Item 1, handle position: the script first looked for the handle 12 px above its anchor. After the handle moved fully above the object (a change of the app), the script uses 20 px.
+- Item 1, cursor on the body: the first test point was 21 px from the centre of a grab area with a radius of 24 px, and the cursor was not "grab" there. The point moved to 9 px from the centre. The cause at the first point was not examined more.
+- Item 2, key header: the expected header changed from `x-api-key` to `Authorization`, after a look at the SDK source (`client.js`, `apiKeyAuth`).
+- Items 3 and 1: the first runs used fixed waits and gave wrong numbers when the browser window had no animation frames. The scripts now wait on animation frames. The numbers in this file come from the runs with that wait.
 - The device models are in `src/ui/deviceModels/`. They use three.js primitives only. No 3D file and no product photo is in the repo. The colors are approximate and were selected by eye from the maker pages.
 - A development build has `window.roomSense` (`src/ui/devTools.tsx`): `setView(position, lookAt)` sets the camera, and `modelBoxes()` gives the size of each device model. A production build does not have it.
 - The camera can now come as near as 0.25 m to its target (before: 0.8 m). A small speaker was too small to see at 0.8 m.
