@@ -1,8 +1,8 @@
 # Room Sense: recommendation plan
 
-Date: 2026-12-13. Status: partly implemented on 2026-12-13, in one commit on `main`.
+Date: 2026-12-13. Status: partly implemented on 2026-12-13, in the commit `4a22691` on `main`. It was pushed on 2026-12-13, and the deploy was checked (P0 item 6 for this change).
 
-Implemented: P0 items 1, 3, 4, and 5, and the three code items of P4 (bundle, desk model, merge of object types). Item 4 gives the values a "Not verified" label. It does not remove them, so decision 2 of section 3 stays open. Not done in that commit: P0 items 2 and 6, P1, P2, and P3. They need a real API key, a push, a measurement microphone, or an iPhone with LiDAR. `HANDOFF.md` has the details in the section "Work on the recommendation plan, 2026-12-13". Sections 1 to 5 below are the text of the proposal and did not change.
+Implemented: P0 items 1, 3, 4, and 5, and the three code items of P4 (bundle, desk model, merge of object types). Item 4 gives the values a "Not verified" label. It does not remove them, so decision 2 of section 3 stays open. Not done: P0 item 2, P1, P2, and P3. They need a real API key, a measurement microphone, or an iPhone with LiDAR. `HANDOFF.md` has the details in the section "Work on the recommendation plan, 2026-12-13". Sections 1 to 5 below are the text of the proposal and did not change.
 
 Basis: `HANDOFF.md`, `docs/room-scan-research.md`, `README.md`, the local checkout at commit `6749b1f`, and the GitHub Actions runs for the repo.
 

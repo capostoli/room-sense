@@ -7,8 +7,10 @@ Last update: 2026-12-13.
 
 State of the code:
 
-- `origin/main` is at commit `6749b1f`. It was pushed on 2026-12-10. On 2026-12-13, `git fetch origin` showed local `main` and `origin/main` at the same commit. The live site thus has the photo scan of the branch `claude/scan-step-height-pan-models-9a95a3`. `docs/recommendation-plan.md` gives the deploy run 48660461578 as successful. This file did not check that run again.
-- The work of 2026-12-13 (first section below) is one commit on `main`, directly after `6749b1f`. The owner said on 2026-12-13 to commit it and to push `main`. The commit after it records the push and the check of the deploy.
+- The work of 2026-12-13 (first section below) is the commit `4a22691`, "Turn the photo scan off in production and label the estimates". The owner said on 2026-12-13 to commit it and to push `main`. It was pushed on 2026-12-13. `origin/main` was then at `4a22691`.
+- The deploy run 49165979320 for `4a22691` had the result `success`. The live site has this work: the photo scan is off there. See "Check of the deploy and of the live site" below.
+- The commit after `4a22691` changes only this file and the status line of `docs/recommendation-plan.md`. It records the push and the check.
+- Before that, `origin/main` was at `6749b1f`, pushed on 2026-12-10, with the photo scan on. The deploy run 48660461578 for `6749b1f` had the result `success`.
 
 ## Work on the recommendation plan, 2026-12-13
 
@@ -21,7 +23,7 @@ The owner asked for the implementation of `docs/recommendation-plan.md`. This se
 | P0.3 API key for the session only, storage as an opt-in | Done and verified | `src/state/keyStorage.ts`, `src/state/scan.ts`, `src/ui/PhotoStep.tsx` |
 | P0.4 Values that are not verified | Done as labels in all builds. The values stay in the sound model. | `src/data/devices.ts`, `src/ui/DevicePanel.tsx` |
 | P0.5 The word "estimate" in each result view | Done and verified | `src/App.tsx`, `src/ui/DevicePanel.tsx`, `src/ui/SceneOverlay.tsx`, `src/ui/Scene3D.tsx`, `src/ui/RoomPanel.tsx`, `src/ui/insights.ts` |
-| P0.6 Deploy workflow and live console after each change | Not done at the time of the commit of this work. | See "State of the code" above |
+| P0.6 Deploy workflow and live console after each change | Done for the push of `4a22691` | See "Check of the deploy and of the live site" below |
 | P1 Validation in real rooms | NOT done. It needs measurements with a microphone. | |
 | P2 Real RoomPlan file, scan fixture from a live scan | NOT done. It needs a LiDAR device and the live scan. | |
 | P3 Room size from video | NOT done. It is an experiment that needs room videos. | |
@@ -76,7 +78,21 @@ Not verified in this work:
 - **A live scan with the Anthropic API** (P0.2). The token and cost text of a scan was tested only as a function (`src/scan/scanCost.test.ts`), not with a live answer.
 - **The scan review in the browser after the change to `applyProposal`.** The tests cover the function. No scan result was applied in the browser in this work.
 - **The narrow viewport (390 x 844).** The checks ran at 800 x 600 and at 1600 x 1000.
-- **The deploy.** Nothing was pushed at the time of the commit of this work. See "State of the code" above.
+
+### Check of the deploy and of the live site
+
+Done on 2026-12-13, after the push of `4a22691`.
+
+| Check | Result |
+|---|---|
+| `git push origin main` | `6749b1f..4a22691  main -> main`. After `git fetch origin`, local `main` and `origin/main` were at `4a22691`. |
+| Workflow "Test and deploy to GitHub Pages", run 49165979320 (GitHub API, no `gh`) | `completed`, `success`, for `4a22691`. About 70 seconds. |
+| Live site, files that the page loads | `index-DtcOgLSV.js`, `rolldown-runtime-BLXQ4ufn.js`, `Scene3D-D9ZnoGw9.js`. These are the names of the local build. The scan code did not load. |
+| Live site, photo step | No key field and no scan button. Text: "The scan of photos is not available on this site at this time." Heading "Import a room scan file". |
+| Live site, other | Header text "All results are model estimates, not measurements." One canvas, and the 3D view showed the room. No `window.roomSense`. No key in `localStorage`. The page was as high as the window. |
+| Live site, console | 0 errors. 1 warning from three.js (`THREE.Clock` deprecated), as before. |
+
+The Browser pane had no kept key for the live site, so the delete of a kept key was not seen on the live site. It was verified in the local production build (table above).
 
 One test expectation changed, because the behavior changed on purpose: `src/scan/proposal.test.ts`, "keeps the present items when the user does not replace them", expected five object lines (two of the room and three of the scan). It now expects four lines, with two seated persons in one line. One new test in `src/ui/deskSupport.test.ts` first failed on a rounding difference (0.5999999999999999 against 0.6). The test now has a tolerance of 1e-9. The code did not change for this.
 
