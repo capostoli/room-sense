@@ -74,3 +74,16 @@ export interface ScanProposal {
   /** What the check removed or changed. The review shows these lines to the user. */
   issues: string[];
 }
+
+/**
+ * The tokens that the Anthropic API counted for one photo scan. Anthropic
+ * bills the scan from these numbers.
+ */
+export interface ScanUsage {
+  /** The model that gave the answer. */
+  model: string;
+  /** True if the scan model declined the request and a different model gave the answer. */
+  fallback: boolean;
+  inputTokens: number;
+  outputTokens: number;
+}

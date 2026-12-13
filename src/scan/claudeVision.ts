@@ -1,6 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AcousticLibrary } from '../acoustics/room';
 import type { SurfaceId } from '../acoustics/types';
+import { SCAN_MODEL } from './scanCost';
+import type { ScanUsage } from './types';
 import { photoCaption, scanInstructions, scanSchema } from './visionPrompt';
 
 /**
@@ -11,7 +13,6 @@ import { photoCaption, scanInstructions, scanSchema } from './visionPrompt';
  * A scan sends the photos to Anthropic. The UI says this before a scan.
  */
 
-const MODEL = 'claude-opus-5-5';
 const MAX_TOKENS = 16000;
 
 export interface ScanPhoto {
@@ -35,16 +36,37 @@ function toBase64(blob: Blob): Promise<string> {
   });
 }
 
+export interface ScanAnswer {
+  /** The raw scan result. It is not checked: give it to `buildProposal`. */
+  result: unknown;
+  /** The tokens that the API counted for the scan. null if the answer has no token data. */
+  usage: ScanUsage | null;
+}
+
+/** Read the token counts of an answer. The cost of a scan comes from these numbers. */
+function readUsage(response: Anthropic.Beta.BetaMessage): ScanUsage | null {
+  const usage = response.usage;
+  if (!usage || typeof usage.input_tokens !== 'number' || typeof usage.output_tokens !== 'number') return null;
+  return {
+    model: response.model,
+    // A fallback model gave the answer if the usage has an entry of this type.
+    fallback: (usage.iterations ?? []).some((entry) => entry.type === 'fallback_message'),
+    inputTokens:
+      usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0),
+    outputTokens: usage.output_tokens,
+  };
+}
+
 /**
- * Send the photos to Claude and get the raw scan result.
+ * Send the photos to Claude and get the raw scan result with its token counts.
  * The result is not checked: give it to `buildProposal`.
  */
 export async function scanWithClaude(
   apiKey: string,
   photos: ScanPhoto[],
   library: AcousticLibrary,
-): Promise<unknown> {
-  // The key comes from the user and stays in the browser of the user.
+): Promise<ScanAnswer> {
+  // The key comes from the user. The app sends it only to the Anthropic API.
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
 
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
@@ -60,7 +82,7 @@ export async function scanWithClaude(
   let response: Anthropic.Beta.BetaMessage;
   try {
     response = await client.beta.messages.create({
-      model: MODEL,
+      model: SCAN_MODEL,
       max_tokens: MAX_TOKENS,
       // If a safety check declines the request, the API tries the request again on a different model.
       betas: ['server-side-fallback-2026-07-01'],
@@ -102,7 +124,7 @@ export async function scanWithClaude(
     throw new ScanError('The model gave no scan result.');
   }
   try {
-    return JSON.parse(text.text) as unknown;
+    return { result: JSON.parse(text.text) as unknown, usage: readUsage(response) };
   } catch {
     throw new ScanError('The scan result of the model was not correct JSON.');
   }

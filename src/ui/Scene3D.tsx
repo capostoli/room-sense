@@ -18,7 +18,9 @@ import { useStore, type Movable } from '../state/store';
 import { formatLength } from '../state/units';
 import type { Analysis, MapRange } from '../state/useAnalysis';
 import { levelColor, SERIES_COLORS } from './colors';
+import { deskFor, deskItems } from './deskSupport';
 import { DeviceModel } from './deviceModels';
+import { DeskModel } from './deviceModels/furniture';
 import { DevTools, MODEL_NAME_PREFIX } from './devTools';
 import { clampViewTarget, defaultView, heightFromRay, toThree } from './viewMath';
 
@@ -580,10 +582,18 @@ function DeviceMarkers({ analysis, size }: { analysis: Analysis; size: Vec3 }) {
   const setups = useStore((s) => s.setups);
   const active = analysis.active;
   const color = SERIES_COLORS[setups.findIndex((s) => s.id === active.setup.id)] ?? SERIES_COLORS[0];
+  // Desk speakers and a monitor stand on a desk. The desk is a drawing only.
+  const desk = useMemo(
+    () => deskFor(deskItems(active.device, active.field.sources), size),
+    [active.device, active.field.sources, size],
+  );
   return (
     <>
+      {desk && <DeskModel desk={desk} size={size} />}
       {active.field.sources.map((source) => {
         const { w, h, d } = source.component.sizeM;
+        // The mark of a component on the desk is on the desk top, where the user can see it.
+        const markZ = desk?.roles.includes(source.component.role) ? desk.topZ : 0;
         return (
           <Draggable
             key={source.component.role}
@@ -600,7 +610,7 @@ function DeviceMarkers({ analysis, size }: { analysis: Analysis; size: Vec3 }) {
               <group name={`${MODEL_NAME_PREFIX}${source.component.role}`}>
                 <DeviceModel device={active.device} component={source.component} />
               </group>
-              <FloorMark w={w} d={d} floorY={-source.position.z} color={color} />
+              <FloorMark w={w} d={d} floorY={markZ - source.position.z} color={color} />
             </group>
           </Draggable>
         );
@@ -794,8 +804,8 @@ export function Scene3D({ analysis }: { analysis: Analysis }) {
       {analysis.map && (
         <div className="scene-probe" aria-live="polite">
           {probe === null
-            ? 'Move the pointer across the floor to read the level.'
-            : `Level at the pointer: ${probe.toFixed(0)} dB SPL`}
+            ? 'Move the pointer across the floor to read the estimate of the level.'
+            : `Estimate of the level at the pointer: ${probe.toFixed(0)} dB SPL`}
         </div>
       )}
     </div>

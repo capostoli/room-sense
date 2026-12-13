@@ -221,8 +221,43 @@ describe('applyProposal', () => {
   it('keeps the present items when the user does not replace them', () => {
     const next = applyProposal(room, proposal, { useSize: false, replaceItems: false, makeId: counter() });
     expect(next.patches).toHaveLength(room.patches.length + 4);
-    expect(next.objects).toHaveLength(room.objects.length + 3);
     expect(next.patches[0]).toEqual(room.patches[0]);
+    // The room has one desk and one person. The proposal has three seats, two tables, and one person.
+    expect(next.objects.map((o) => [o.typeId, o.count])).toEqual([
+      ['office-desk', 1],
+      ['person-seated', 2],
+      ['upholstered-seat', 3],
+      ['wood-furniture', 2],
+    ]);
+  });
+
+  it('adds to the line of an object type that the room has, and makes no second line', () => {
+    const more = buildProposal(
+      { objects: [{ typeId: 'person-seated', count: 2 }, { typeId: 'office-desk', count: 1 }] },
+      'vision',
+      room.size,
+      LIBRARY,
+    );
+    const next = applyProposal(room, more, { useSize: false, replaceItems: false, makeId: counter() });
+    expect(next.objects).toEqual([
+      { id: 'desk', typeId: 'office-desk', count: 2 },
+      { id: 'luis', typeId: 'person-seated', count: 3 },
+    ]);
+    // The room that the function got did not change.
+    expect(room.objects.map((o) => o.count)).toEqual([1, 1]);
+  });
+
+  it('keeps the quantity of a merged object type in the limit', () => {
+    const full: Room = { ...room, objects: [{ id: 'chairs', typeId: 'upholstered-seat', count: MAX_OBJECT_COUNT - 1 }] };
+    const more = buildProposal({ objects: [{ typeId: 'upholstered-seat', count: 5 }] }, 'vision', room.size, LIBRARY);
+    const next = applyProposal(full, more, { useSize: false, replaceItems: false, makeId: counter() });
+    expect(next.objects).toEqual([{ id: 'chairs', typeId: 'upholstered-seat', count: MAX_OBJECT_COUNT }]);
+  });
+
+  it('does not merge with the present objects when the user replaces them', () => {
+    const more = buildProposal({ objects: [{ typeId: 'person-seated', count: 2 }] }, 'vision', room.size, LIBRARY);
+    const next = applyProposal(room, more, { useSize: false, replaceItems: true, makeId: counter() });
+    expect(next.objects).toEqual([{ id: 'new-1', typeId: 'person-seated', count: 2 }]);
   });
 
   it('changes only the surfaces that the proposal has', () => {

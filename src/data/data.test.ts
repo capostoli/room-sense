@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeRoom, listenerMetrics, SoundField } from '../acoustics/analysis';
 import type { PlacedSource } from '../acoustics/types';
-import { DEVICE_OPTIONS, DEVICES } from './devices';
+import { DEVICE_OPTIONS, DEVICES, isMaxLevelUnverified, unverifiedSpecs } from './devices';
 import { ABSORBER_OPTIONS, LIBRARY, MATERIAL_OPTIONS } from './materials';
 import { PRESETS, type Preset } from './presets';
 import {
@@ -96,6 +96,22 @@ describe('device catalog', () => {
       const levelSpec = device.specs.find((s) => s.label === 'Maximum level');
       expect(levelSpec?.kind).toBe(device.maxSplKind);
     }
+  });
+
+  it('finds the values that were not verified on the source page', () => {
+    // The RTINGS values of these four devices come from search result text (see README.md).
+    const rtingsLevel = ['jbl-clip-5', 'jbl-charge-6', 'bose-soundlink-flex-2', 'sony-bravia-theater-bar-8'];
+    for (const device of DEVICE_OPTIONS) {
+      expect(isMaxLevelUnverified(device)).toBe(rtingsLevel.includes(device.id));
+      for (const spec of unverifiedSpecs(device)) {
+        expect(spec.verified).toBe(false);
+        expect(spec.kind).not.toBe('assumed');
+      }
+    }
+    // All values of this device were read on the source pages.
+    expect(unverifiedSpecs(DEVICES['sony-ht-s400'])).toHaveLength(0);
+    // Maximum level and price.
+    expect(unverifiedSpecs(DEVICES['jbl-charge-6']).map((s) => s.label)).toEqual(['Maximum level', 'Price']);
   });
 
   it('splits the system level between the two speakers of a stereo pair', () => {

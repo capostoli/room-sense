@@ -1,3 +1,4 @@
+import { MONITOR_STAND_DROP_M } from '../deskSupport';
 import {
   Block,
   Disc,
@@ -29,8 +30,9 @@ const HALF_PI = Math.PI / 2;
 /**
  * Assumed size of the monitor stand, in metres. Dell gives no stand dimensions
  * in the catalog source. The stand is outside the box `size`: `size` is the panel.
+ * The desk in the 3D view uses the same drop, so that the stand is on the desk top.
  */
-const STAND_DROP_M = 0.09;
+const STAND_DROP_M = MONITOR_STAND_DROP_M;
 const STAND_BASE_M: [number, number, number] = [0.22, 0.008, 0.17];
 
 /** A thin monitor panel on a stand. The speakers are in the bottom edge of the panel. */

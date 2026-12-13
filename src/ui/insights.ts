@@ -36,7 +36,7 @@ export function roomFindings(acoustics: RoomAcoustics, size: Vec3): Finding[] {
   return [
     {
       title: 'Reverberation',
-      text: `The reverberation time is ${rt.toFixed(2)} s at mid frequencies. EBU Tech 3276 gives ${range} for a reference listening room. ${verdict}`,
+      text: `The estimate of the reverberation time is ${rt.toFixed(2)} s at mid frequencies. EBU Tech 3276 gives ${range} for a reference listening room. ${verdict}`,
     },
     {
       title: 'Room modes',

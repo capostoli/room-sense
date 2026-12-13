@@ -1,5 +1,11 @@
 import type { Device, DeviceCategory, DeviceSpec, SpecKind } from '../acoustics/types';
-import { CATEGORY_LABELS, DEVICE_OPTIONS, deviceName } from '../data/devices';
+import {
+  CATEGORY_LABELS,
+  DEVICE_OPTIONS,
+  deviceName,
+  isMaxLevelUnverified,
+  unverifiedSpecs,
+} from '../data/devices';
 import { useStore } from '../state/store';
 import { fromDisplay, toDisplay } from '../state/units';
 import type { Analysis, SetupAnalysis } from '../state/useAnalysis';
@@ -18,6 +24,19 @@ const CATEGORY_ORDER: DeviceCategory[] = ['portable', 'soundbar', 'pc-speakers',
 
 function formatPrice(device: Device): string {
   return device.priceUsd === null ? 'Price not confirmed' : `$${device.priceUsd.toFixed(2)}`;
+}
+
+/** Where the maximum level comes from, if it is not a value that was read on its source page. */
+function maxLevelNote(device: Device): string {
+  if (device.maxSplKind === 'assumed') return ' (estimate from the rated power)';
+  return isMaxLevelUnverified(device) ? ' (not verified)' : '';
+}
+
+/** A short text for a device that has values that were not verified on the source page. */
+function unverifiedNote(device: Device): string | null {
+  const count = unverifiedSpecs(device).length;
+  if (count === 0) return null;
+  return count === 1 ? 'Uses 1 value that is not verified' : `Uses ${count} values that are not verified`;
 }
 
 function DeviceSelect({ setupId, deviceId }: { setupId: string; deviceId: string }) {
@@ -46,7 +65,10 @@ function SpecLine({ spec }: { spec: DeviceSpec }) {
     <li className="spec">
       <div className="spec-head">
         <span className="spec-label">{spec.label}</span>
-        <span className={`badge badge-${spec.kind}`}>{KIND_LABELS[spec.kind]}</span>
+        <span className="spec-badges">
+          {spec.verified === false && <span className="badge badge-unverified">Not verified</span>}
+          <span className={`badge badge-${spec.kind}`}>{KIND_LABELS[spec.kind]}</span>
+        </span>
       </div>
       <div className="spec-value">{spec.value}</div>
       {spec.sourceUrl && (
@@ -76,8 +98,7 @@ function ComparisonTable({ setups }: { setups: SetupAnalysis[] }) {
     { label: 'Clarity C50', value: (s) => `${s.metrics.c50Db.toFixed(0)} dB` },
     {
       label: 'Maximum level at 1 m',
-      value: (s) =>
-        `${s.device.maxSplDb.toFixed(1)} dB${s.device.maxSplKind === 'assumed' ? ' (estimate)' : ''}`,
+      value: (s) => `${s.device.maxSplDb.toFixed(1)} dB${maxLevelNote(s.device)}`,
     },
     { label: 'Price', value: (s) => formatPrice(s.device) },
   ];
@@ -86,7 +107,7 @@ function ComparisonTable({ setups }: { setups: SetupAnalysis[] }) {
       <table className="data-table">
         <thead>
           <tr>
-            <th scope="col">At maximum volume</th>
+            <th scope="col">Estimate at maximum volume</th>
             {setups.map((s, i) => (
               <th scope="col" key={s.setup.id}>
                 <span className="legend-key" style={{ background: SERIES_COLORS[i] }} /> {s.setup.id}
@@ -126,10 +147,15 @@ export function DevicePanel({ analysis }: { analysis: Analysis }) {
   const lengthStep = units === 'ft' ? 0.25 : 0.05;
   const comparison = comparisonFindings(setups);
   const strongest = [...analysis.reflections].sort((a, b) => b.levelDb - a.levelDb).slice(0, 6);
+  const activeUnverified = unverifiedSpecs(active.device);
 
   return (
     <div className="panel">
       <Section title="4. Choose devices to compare">
+        <p className="help">
+          The values in this panel are estimates from a model, at maximum volume. They were not compared
+          with measurements in real rooms.
+        </p>
         <ul className="row-list">
           {setups.map((s, i) => {
             const isActive = s.setup.id === active.setup.id;
@@ -155,6 +181,7 @@ export function DevicePanel({ analysis }: { analysis: Analysis }) {
                   <span>Bass to {s.metrics.bassReachHz.toFixed(0)} Hz</span>
                   <span>{formatPrice(s.device)}</span>
                 </div>
+                {unverifiedNote(s.device) && <p className="setup-warning">{unverifiedNote(s.device)}</p>}
                 <button
                   type="button"
                   className="button-quiet"
@@ -243,7 +270,7 @@ export function DevicePanel({ analysis }: { analysis: Analysis }) {
         <p className="help">Direction 0 points from the front wall into the room.</p>
       </Section>
 
-      <Section title={`What you hear with ${active.setup.id}: ${deviceName(active.device)}`}>
+      <Section title={`Estimate of what you hear with ${active.setup.id}: ${deviceName(active.device)}`}>
         <dl className="findings">
           {setupFindings(active, units).map((f) => (
             <div key={f.title}>
@@ -257,7 +284,8 @@ export function DevicePanel({ analysis }: { analysis: Analysis }) {
       {showReflections && strongest.length > 0 && (
         <Section title="First reflections">
           <p className="help">
-            The six strongest first reflections at 1 kHz. The lines in the 3D view show the paths.
+            The six strongest first reflections at 1 kHz. The lines in the 3D view show the paths. The
+            delays and the levels are estimates from the model.
           </p>
           <div className="table-scroll">
             <table className="data-table">
@@ -290,6 +318,16 @@ export function DevicePanel({ analysis }: { analysis: Analysis }) {
           Each value shows its source. "Assumed" values are estimates, because no published value was
           found.
         </p>
+        {activeUnverified.length > 0 && (
+          <p className="notice notice-warning">
+            {activeUnverified.length === 1
+              ? 'One value of this device was not verified: '
+              : `${activeUnverified.length} values of this device were not verified: `}
+            {activeUnverified.map((spec) => spec.label).join(', ')}. These values come from search result
+            text. They were not read on the source page, and they can be wrong. The results for this
+            device use them.
+          </p>
+        )}
         <ul className="spec-list">
           {active.device.specs.map((spec) => (
             <SpecLine key={spec.label} spec={spec} />

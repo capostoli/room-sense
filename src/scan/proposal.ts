@@ -268,12 +268,13 @@ export function applyProposal(room: Room, proposal: ScanProposal, options: Apply
     areaM2: Math.min(patch.areaM2, roundArea(surfaceArea(size, patch.surface))),
   }));
 
-  const newObjects: RoomObject[] = proposal.objects.map((o) => ({
-    id: options.makeId(),
-    typeId: o.typeId,
-    count: o.count,
-  }));
-  const objects = [...(options.replaceItems ? [] : room.objects.map((o) => ({ ...o }))), ...newObjects];
+  const objects: RoomObject[] = options.replaceItems ? [] : room.objects.map((o) => ({ ...o }));
+  for (const proposed of proposal.objects) {
+    // An object type that the room has already gets a larger quantity, and not a second line.
+    const same = objects.find((o) => o.typeId === proposed.typeId);
+    if (same) same.count = Math.min(MAX_OBJECT_COUNT, same.count + proposed.count);
+    else objects.push({ id: options.makeId(), typeId: proposed.typeId, count: proposed.count });
+  }
 
   return { size, surfaces, patches, objects };
 }

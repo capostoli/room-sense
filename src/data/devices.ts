@@ -560,3 +560,17 @@ export const CATEGORY_LABELS: Record<DeviceCategory, string> = {
 export function deviceName(device: Device): string {
   return `${device.brand} ${device.model}`;
 }
+
+/**
+ * The specification lines that were seen only in search result text, and not
+ * on the source page. These values can be wrong. The UI must show this where
+ * it shows a result for the device.
+ */
+export function unverifiedSpecs(device: Device): DeviceSpec[] {
+  return device.specs.filter((spec) => spec.verified === false);
+}
+
+/** True if the maximum level of the device is a value that was not verified on its source page. */
+export function isMaxLevelUnverified(device: Device): boolean {
+  return unverifiedSpecs(device).some((spec) => spec.label === 'Maximum level');
+}

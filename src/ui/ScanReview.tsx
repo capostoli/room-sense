@@ -282,7 +282,8 @@ export function ScanReview({ proposal }: { proposal: ScanProposal }) {
           />
           <span>
             Remove the windows, doors, rugs, people, and furniture that the room has now ({presentItems}) before
-            the new ones are added.
+            the new ones are added. If you keep them, people and furniture of a type that the room has
+            already go to the same line.
           </span>
         </label>
       )}

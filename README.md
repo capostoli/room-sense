@@ -2,7 +2,7 @@
 
 See how an audio device will sound in your room before you buy it.
 
-Today, the only sure way to know how a speaker sounds in your home is to buy it and put it in the room. Room Sense gives an estimate first. You give your photos, the room measurements, and the surface finishes. A scan of the photos can propose the finishes and the contents of the room. The app shows the room in 3D and calculates how each device sounds at your listening position.
+Today, the only sure way to know how a speaker sounds in your home is to buy it and put it in the room. Room Sense gives an estimate first. You give your photos, the room measurements, and the surface finishes. A scan can propose the finishes and the contents of the room. The app shows the room in 3D and calculates how each device sounds at your listening position.
 
 Live site: https://capostoli.github.io/room-sense/
 
@@ -10,7 +10,9 @@ Live site: https://capostoli.github.io/room-sense/
 
 Version 0.1.0, first version, 2026-12-10.
 
-The results are model estimates. They were not compared with measurements in real rooms. Read the section "Limits" before you use the numbers.
+The results are model estimates. They were not compared with measurements in real rooms. Read the section "Limits" before you use the numbers. Each result view of the app says that its values are estimates.
+
+The photo scan is off on the public site. See "Photo scan with the Claude API".
 
 ## Start
 
@@ -40,6 +42,10 @@ Each push to `main` starts the workflow `.github/workflows/deploy.yml` on GitHub
 
 The build uses relative asset paths (`base: './'` in `vite.config.ts`). Thus the site works in the sub-folder `/room-sense/` and continues to work if the repo name changes.
 
+The build has three JavaScript parts. The page loads the main part first (panels, charts, sound model). The 3D view (three.js) is a second part that loads at the same time and shows when it is ready. The scan code (Anthropic SDK) is a third part that loads only when a scan starts.
+
+To see the production build on your computer, run `npm run build` and then `npm run preview`.
+
 ## How to use the app
 
 1. Add photos of your room. Select the surface that each photo shows: floor, ceiling, front wall, back wall, left wall, or right wall. The photo shows on that surface in the 3D view. This step is optional. As a second way to start, select an example room below the photo step: Living room, Bathroom, or Desk.
@@ -58,6 +64,7 @@ The 3D view:
 - The arrow keys move the view when the 3D view has the keyboard focus.
 - "Reset view" puts the camera back. The camera target stays in the room, so the room cannot leave the view.
 - Each device shows as a model of the real product at its real size. A mark on the floor and a marker on the label show the setup color (A, B, or C). The arrow of the floor mark shows the direction of the device.
+- Desk speakers and a monitor stand on a desk. The desk is a drawing only. Its size and its position come from the positions of the devices, and it has no effect on the sound. The mark of a device on the desk is on the desk top.
 
 The app shows:
 
@@ -79,9 +86,14 @@ There are two scan sources. Both are optional.
 
 A vision model reads your photos. It proposes the finish of each surface, the windows, doors, rugs, and curtains with an approximate area, and the people and furniture.
 
+**The photo scan is off in a production build, and thus on the public site.** No scan with the live Anthropic API was done, and the site must not show a function that was not verified. A development build (`npm run dev`) has the scan. To turn the scan on in a production build, set the environment variable `VITE_PHOTO_SCAN` to `on` for the build step (see `src/features.ts`). Do this only after a live scan gave a correct result.
+
 - The site has no server. Your browser calls the Anthropic API directly, with an Anthropic API key that you type into the app.
 - **A scan sends your photos to the Anthropic API.** Anthropic bills the scan to your key.
-- The key stays in the storage of your browser (`localStorage`, key `room-sense-anthropic-key`). It is not in the repo and not in the build. "Remove the key from this browser" deletes it. Use a key that you can revoke, and remove it on a shared computer.
+- The app keeps the key only while the page is open. The key is gone when the page closes or loads again. It is not in the repo and not in the build.
+- If you select "Remember the key on this computer", the key stays in the storage of your browser (`localStorage`, key `room-sense-anthropic-key`) until you remove it. A script on the page can read this storage. Do not use this on a shared computer, and use a key that you can revoke. "Remove the key" deletes the key from the page and from the storage.
+- A key that an earlier version of the app kept with no question is deleted when the page loads. A build with no photo scan deletes each kept key.
+- After a scan, the app shows the input tokens and the output tokens that the API counted, and an estimate of the cost at the list price (`src/scan/scanCost.ts`). The Anthropic Console shows the real cost.
 - The model is `claude-opus-5-5`. The answer has a fixed JSON form (`src/scan/visionPrompt.ts`). If a safety check declines the request, the API tries the request again on a different model (`fallbacks: "default"`).
 - A vision model is not a measuring tool. Published tests of such models show low scores for distances from images (see `docs/room-scan-research.md`, section C). For this reason the scan gives each area as a part of a surface, and the app calculates the area from the measurements that you typed.
 
@@ -97,6 +109,8 @@ An iPhone or iPad with LiDAR can measure a room. An app that uses Apple RoomPlan
 ### The check of a scan result
 
 A scan result is not trusted. `buildProposal` in `src/scan/proposal.ts` checks each value before you see it. It removes a finish or an object type that is not in the lists of the app, a surface that does not exist, and a number that is not correct (for example a negative quantity). It decreases an area that is larger than its surface. The review shows each correction.
+
+If you keep the people and furniture that the room has, a scan adds to the line of an object type that the room has already. It does not make a second line for the same type.
 
 ### Photos and privacy
 
@@ -136,6 +150,15 @@ The catalog is in `src/data/devices.ts`. It has 13 devices. Each value has one o
 
 Each value that is not an assumption has a source link and a flag `verified`. `verified: true` means that the value was read on the source page or in the source PDF. `verified: false` means that the value was seen only in search result text for that page.
 
+The app shows each value with `verified: false` as "Not verified":
+
+- The value has a "Not verified" label in the device data.
+- The device data has a notice with the names of all values of the device that are not verified.
+- Each device in the comparison shows how many of its values are not verified.
+- The comparison table shows "(not verified)" on a maximum level that is not verified.
+
+The values stay in the sound model. The labels do not make them correct.
+
 Important facts about the device data:
 
 - RTINGS shows its measured values only to members. The RTINGS values in the catalog (JBL Clip 5, JBL Charge 6, Bose SoundLink Flex, Sony BRAVIA Theater Bar 8) come from search result text. They were not verified on the RTINGS pages.
@@ -155,7 +178,8 @@ A commercial product needs a licensed source of measured device data, or its own
 - All channels of a system play the same signal. A film soundtrack sends less sound to the rear speakers.
 - The model does not include distortion or the automatic level limits of a device at maximum volume.
 - A photo shows flat on its surface. The app does not make a 3D model from the photos. No tool was found that makes a room with correct dimensions from a small number of flat photos (see `docs/room-scan-research.md`).
-- The photo scan was verified with fixed sample results only. No scan with the live Anthropic API was done.
+- The photo scan was verified with fixed sample results only. No scan with the live Anthropic API was done. For this reason the scan is off in a production build.
+- The desk in the 3D view is a drawing. The sound model does not use its position or its size.
 - The RoomPlan import was not tested with a file from a real scan.
 - The device models are drawings from simple 3D forms. Their colors are approximate.
 - The device catalog is fixed. The app does not search the web for devices.
@@ -164,6 +188,7 @@ A commercial product needs a licensed source of measured device data, or its own
 
 ```
 src/
+  features.ts    Parts of the app that a build can turn off (the photo scan).
   acoustics/     Sound model. No UI code. Tests are in engine.test.ts.
     room.ts            surface areas and absorption
     reverb.ts          reverberation time, Schroeder frequency, critical distance
@@ -178,13 +203,17 @@ src/
     roomPlan.ts        reader for an Apple RoomPlan scan file
     visionPrompt.ts    instructions and answer form for the photo scan
     claudeVision.ts    the call to the Claude API (the only network code of the scan)
+    scanCost.ts        the scan model, its list price, and the estimate of the cost of a scan
     samples.ts         fixed sample results for the tests
   state/         App state (zustand), photo storage, scan state, the analysis hook
+    keyStorage.ts      where the API key stays (memory by default, browser storage as an opt-in)
   ui/            3D view (three.js with react-three-fiber), panels, charts
-    deviceModels/      one 3D model builder for each catalog device, and general models
+    deviceModels/      one 3D model builder for each catalog device, general models, and the desk
+    deskSupport.ts     position and size of the desk below desk devices, with tests
     viewMath.ts        camera and drag math, with tests
 docs/
   room-scan-research.md   research on room scans from photos
+  recommendation-plan.md  the plan of 2026-12-13 and its state
 ```
 
 ## Next steps

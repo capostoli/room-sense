@@ -1,13 +1,97 @@
 # Handoff
 
-Last update: 2026-12-10. Local `main` has the work of the branch `claude/scan-step-height-pan-models-9a95a3` (see the first section below). `origin/main` and the live site have version 0.1.0 until `main` is pushed.
+Last update: 2026-12-13.
 
 - Repo: https://github.com/capostoli/room-sense (public)
 - Live site: https://capostoli.github.io/room-sense/
 
+State of the code:
+
+- `origin/main` is at commit `6749b1f`. It was pushed on 2026-12-10. On 2026-12-13, `git fetch origin` showed local `main` and `origin/main` at the same commit. The live site thus has the photo scan of the branch `claude/scan-step-height-pan-models-9a95a3`. `docs/recommendation-plan.md` gives the deploy run 48660461578 as successful. This file did not check that run again.
+- The work of 2026-12-13 (first section below) is one commit on `main`, directly after `6749b1f`. The owner said on 2026-12-13 to commit it and to push `main`. The commit after it records the push and the check of the deploy.
+
+## Work on the recommendation plan, 2026-12-13
+
+The owner asked for the implementation of `docs/recommendation-plan.md`. This section records what was done, what was not done, and why.
+
+| Plan item | State | Where |
+|---|---|---|
+| P0.1 Hide the scan in production builds (option A) | Done and verified in a production build | `src/features.ts`, `src/ui/PhotoStep.tsx`, `src/state/scan.ts` |
+| P0.2 One live photo scan | NOT done. It needs the API key and the room photos of the owner. | See "How to do the live scan" below |
+| P0.3 API key for the session only, storage as an opt-in | Done and verified | `src/state/keyStorage.ts`, `src/state/scan.ts`, `src/ui/PhotoStep.tsx` |
+| P0.4 Values that are not verified | Done as labels in all builds. The values stay in the sound model. | `src/data/devices.ts`, `src/ui/DevicePanel.tsx` |
+| P0.5 The word "estimate" in each result view | Done and verified | `src/App.tsx`, `src/ui/DevicePanel.tsx`, `src/ui/SceneOverlay.tsx`, `src/ui/Scene3D.tsx`, `src/ui/RoomPanel.tsx`, `src/ui/insights.ts` |
+| P0.6 Deploy workflow and live console after each change | Not done at the time of the commit of this work. | See "State of the code" above |
+| P1 Validation in real rooms | NOT done. It needs measurements with a microphone. | |
+| P2 Real RoomPlan file, scan fixture from a live scan | NOT done. It needs a LiDAR device and the live scan. | |
+| P3 Room size from video | NOT done. It is an experiment that needs room videos. | |
+| P4 Bundle | Done. The 3D view is a separate part of the build. | `src/App.tsx` |
+| P4 Desk model | Done and verified | `src/ui/deskSupport.ts`, `src/ui/deviceModels/furniture.tsx`, `src/ui/Scene3D.tsx` |
+| P4 Repeated object types | Done | `applyProposal` in `src/scan/proposal.ts` |
+| P4 Rooms that are not rectangular | No change. The warning of the RoomPlan import stays. | |
+
+What each change does:
+
+- **Scan switch.** `PHOTO_SCAN_ENABLED` is true in a development build. In a production build it is true only if the build step has `VITE_PHOTO_SCAN=on`. With the scan off, the photo step shows no key field and no scan button, and `scanPhotos` does nothing. The import of a RoomPlan file stays. The workflow `deploy.yml` did not change: the next deploy has the scan off.
+- **Key storage.** The key is in the memory of the page by default. "Remember the key on this computer" keeps the key and a mark in `localStorage`. A key with no mark (from the version of 2026-12-10) is deleted when the page loads. A build with the scan off deletes each kept key, because the user then has no button to remove it.
+- **Scan cost.** After a scan, the photo step shows the input and output tokens from `response.usage` and an estimate of the cost at the list price of `claude-opus-5-5` ($4 and $20 for each million tokens, recorded 2026-11-03). It shows no cost if a fallback model gave the answer. This part was added to make the cost record of P0.2 possible. It was not in the plan as an item. No estimate shows before a scan: no measured number is available for that.
+- **Labels for values that are not verified.** A value with `verified: false` has a "Not verified" label. The device data has a notice with the names of these values. Each device in the comparison shows their quantity. The comparison table shows "(not verified)" on the maximum level. This applies to all values with `verified: false`, not only to the RTINGS values: for example the maker values of the JBL Clip 5 and the Edifier R1280T.
+- **Bundle.** `App.tsx` loads `Scene3D` with a dynamic import. The download starts with the page. A message shows in the place of the 3D view until the code is ready, and a different message shows if the code does not load.
+- **Desk.** For a device of the category `pc-speakers` or `monitor`, the 3D view draws a desk below the components with the roles `main`, `left`, and `right`. The desk top is at the lowest bottom of these components. The desk has a minimum size of 1.2 m x 0.6 m and a maximum size of 2.4 m x 1.0 m, and it stays in the room. There is no desk if the top is lower than 0.3 m. The desk has no saved state and no effect on the sound model.
+- **Repeated object types.** When the user keeps the present people and furniture, `applyProposal` adds the quantity of a scan to the line of the same type. The quantity stays at or below `MAX_OBJECT_COUNT`.
+- **Page height.** The hidden labels of the compact fields made the page longer than the window (2026 px at a window height of 1000 px), and the page could scroll away from the header. `.column` now has `position: relative`. This was not in the plan. It was found during the browser check.
+
+### Verification of the work of 2026-12-13
+
+Commands, run in the repo folder on 2026-12-13 on the final code:
+
+| Command | Result |
+|---|---|
+| `npm ci` | `added 114 packages`, `found 0 vulnerabilities`. The folder `node_modules` was absent at the start. |
+| `npx tsc --noEmit` | exit 0 |
+| `npx vitest run` | `Test Files 10 passed (10)`, `Tests 130 passed (130)`. Before the work: 7 files, 106 tests. |
+| `npm run build` | exit 0. Main part 313.26 kB (before: 1,295.72 kB). 3D view 984.44 kB. Scan code 446.83 kB. The size warning stays for the 3D view. |
+| Search of `dist/assets/index-*.js` for "Scan the photos", "Anthropic API key", `claudeVision`, `VITE_PHOTO_SCAN` | 0 results each. The main part of the production build has no scan UI and does not refer to the scan code. The build still writes the file `claudeVision-*.js` to `dist/assets`. No page loads it. It has the public Anthropic SDK and the scan request, and no key. |
+
+Browser checks in the Browser pane of the Claude desktop app, development server on port 5173 and production preview on port 5174. The key was the text `sk-test-not-a-real-key`.
+
+| Check | Result |
+|---|---|
+| Development build, a key in `localStorage` with no mark, then page load | The key was deleted. The key field was empty. |
+| Development build, type a key | `localStorage` and `sessionStorage` had no key. |
+| Select "Remember the key on this computer" | `localStorage` had the key and the mark `room-sense-anthropic-key-remember`. The help text changed to the text about the browser storage. |
+| Page load with the kept key | The key field had the key. The mark was on. |
+| "Remove the key" | Key field empty, mark off, no key in `localStorage`. |
+| Bathroom room, device panel | "Uses 5 values that are not verified" (Clip 5), 2 (Charge 6), 4 (SoundLink Flex). Table row: "83.8 dB (not verified)", "89.1 dB (not verified)", "84.5 dB (not verified)". Notice for the Clip 5 with the five value names. Five "Not verified" labels. |
+| Wording | Header: "All results are model estimates, not measurements." Table: "Estimate at maximum volume". Heading: "Estimate of what you hear with A: JBL Clip 5". Map legend: "Estimate of the level in dB SPL at ear height, at maximum volume." Chart title: "Estimate of the reverberation time for each octave band". |
+| Desk room, setups A, B, and C (screenshots) | A desk shows below the monitor, the Pebble speakers, and the Z407 satellites. The monitor stand is on the desk top. The setup marks are on the desk top. The Z407 subwoofer is on the floor below the desk. |
+| Page height at 1600 x 1000 | `scrollHeight` 1000 after the change (2026 before). |
+| Production build, a kept key with its mark, then page load | The key and the mark were deleted. |
+| Production build, photo step | No key field and no scan button. Text: "The scan of photos is not available on this site at this time." Heading "Import a room scan file". |
+| Production build, loaded files | `index`, `rolldown-runtime`, `Scene3D`. The scan code did not load. No `window.roomSense`. The 3D view showed the room. |
+| Console | 0 errors in both builds. 1 warning from three.js (`THREE.Clock` deprecated), as before. |
+
+Not verified in this work:
+
+- **A live scan with the Anthropic API** (P0.2). The token and cost text of a scan was tested only as a function (`src/scan/scanCost.test.ts`), not with a live answer.
+- **The scan review in the browser after the change to `applyProposal`.** The tests cover the function. No scan result was applied in the browser in this work.
+- **The narrow viewport (390 x 844).** The checks ran at 800 x 600 and at 1600 x 1000.
+- **The deploy.** Nothing was pushed at the time of the commit of this work. See "State of the code" above.
+
+One test expectation changed, because the behavior changed on purpose: `src/scan/proposal.test.ts`, "keeps the present items when the user does not replace them", expected five object lines (two of the room and three of the scan). It now expects four lines, with two seated persons in one line. One new test in `src/ui/deskSupport.test.ts` first failed on a rounding difference (0.5999999999999999 against 0.6). The test now has a tolerance of 1e-9. The code did not change for this.
+
+### How to do the live scan (P0.2)
+
+1. Run `npm run dev` and open http://localhost:5173. A development build has the scan.
+2. Add 3 to 5 photos of a real room and give each photo its surface.
+3. Type an Anthropic API key and select "Scan the photos".
+4. Record: an error message if there is one, the quality of the proposals, and the token and cost line below the scan button.
+5. If the API rejects the `fallbacks` beta, remove the lines `betas` and `fallbacks` in `src/scan/claudeVision.ts`.
+6. After a correct result: add `VITE_PHOTO_SCAN: on` as an environment variable of the build step in `.github/workflows/deploy.yml`, and change the limits in `README.md`.
+
 ## Work on the branch `claude/scan-step-height-pan-models-9a95a3`
 
-The owner asked for the merge into `main` on 2026-12-10. Local `main` is a fast-forward to this branch. Nothing is pushed: a push of `main` publishes the site, and it waits for the answer of the owner.
+The owner asked for the merge into `main` on 2026-12-10. Local `main` was a fast-forward to this branch. The push of `main` was done on 2026-12-10, after this section was written (see "State of the code" above).
 
 Merge, run in the main checkout on 2026-12-10:
 
@@ -286,11 +370,12 @@ Model numbers for the example rooms (from a temporary report, not in the repo):
 2. **Device data source.** Measured data from review sites is not free to use. Options: a license, measurements of our own, or maker data only. This is more important now, because the repo and the site are public.
 3. **Web search for devices.** The plan is a small server that uses a language model with web search to read the maker page and give the specification with its sources. This needs an API key and a cost limit.
 
-4. **Push of `main`.** Local `main` has the merge. A push of `main` publishes the site with the photo scan, before a live scan was verified.
-5. **The scan on the public site.** The scan asks each visitor for an Anthropic API key. This is good for a demo and for the owner. For the public, a small server that holds the key is the usual design. It needs a cost limit.
-6. **The model and the cost of a scan.** The scan uses `claude-opus-5-5` at medium effort. A cheaper model is possible. No cost was measured, because no live scan was done.
-7. **Where the key stays.** The key is in `localStorage` until the user removes it. A different option is to keep it only for the time that the page is open.
-8. **The `fallbacks` beta.** The request has `fallbacks: "default"` with a beta header. If the live check shows a problem with it, remove the two lines in `src/scan/claudeVision.ts`.
+4. **Push of `main`.** Decided on 2026-12-13: the owner said to commit the work of 2026-12-13 and to push `main`. The push of 2026-12-10 had published the photo scan before a live scan was verified. The work of 2026-12-13 turns the scan off in a production build.
+5. **The scan on the public site.** The scan asks each visitor for an Anthropic API key. This is good for a demo and for the owner. For the public, a small server that holds the key is the usual design. It needs a cost limit. After the work of 2026-12-13 the scan is off in a production build until `VITE_PHOTO_SCAN=on`.
+6. **The model and the cost of a scan.** The scan uses `claude-opus-5-5` at medium effort. A cheaper model is possible. No cost was measured, because no live scan was done. The app now shows the tokens and an estimate of the cost after each scan.
+7. **Where the key stays.** Decided by the plan of 2026-12-13: the memory of the page by default, `localStorage` as an opt-in.
+8. **Device values that are not verified.** The plan recommends to remove the RTINGS values until they are licensed or checked. The work of 2026-12-13 gave them labels and did not remove them. Without them, the JBL Clip 5, the JBL Charge 6, and the Sony BRAVIA Theater Bar 8 get a level estimate from the rated power, and the Bose SoundLink Flex has no level source, because Bose publishes no rated power. The fit in `src/data/splEstimate.ts` also loses three of its six points. This changes the results of the bathroom room. The owner must decide.
+9. **The `fallbacks` beta.** The request has `fallbacks: "default"` with a beta header. If the live check shows a problem with it, remove the two lines in `src/scan/claudeVision.ts`.
 
 ## Suggested next tasks
 
@@ -301,18 +386,20 @@ Model numbers for the example rooms (from a temporary report, not in the repo):
 5. Let the user hear the result: apply the calculated response to a sound sample in the browser.
 6. Other scan options from `docs/room-scan-research.md`: the upload of a Gaussian splat for a realistic look, and tap to measure with WebXR on Android.
 7. Rooms that are not rectangular (L shape, open plan). The RoomPlan import now uses the rectangle around all walls.
-8. Show furniture in the 3D view. The desk devices now float in the air, because the room has no desk model.
-9. Add the two lines of the same object type when a scan adds furniture that the room already has.
-10. Split the JavaScript bundle (the main chunk is 1.3 MB).
+8. Show more furniture in the 3D view. The desk devices have a desk since 2026-12-13. A soundbar and a portable speaker still float: the room has no TV stand and no shelf.
+9. Done on 2026-12-13: a scan adds to the line of an object type that the room has already.
+10. Done on 2026-12-13: the 3D view is a separate part of the build. The main part is 313 kB. The 3D part (three.js) is 984 kB.
 11. Vision devices (cameras, projectors): field of view and coverage in the same 3D room.
 
 ## Notes for the next agent
 
 - The acoustics engine has no UI code. Keep it that way. Each new physical effect needs a test against a known result.
 - `SoundField.levelMap` sums the room modes one axis at a time. This makes the map fast. Do not change it to a loop over all modes for each cell.
-- The Browser pane of the Claude desktop app gives no animation frames when the pane is hidden. The 3D view then stays black. Use Playwright to check the 3D view.
+- The Browser pane of the Claude desktop app gives no animation frames when the pane is hidden. The 3D view then stays black. Use Playwright to check the 3D view, or keep the pane visible. On 2026-12-13 the 3D view showed correctly in the visible pane.
+- `.claude/launch.json` has two servers: `room-sense` (development, port 5173) and `room-sense-production` (`npm run preview` on port 5174). Run `npm run build` before the second one.
+- The photo scan is on only in a development build, or with `VITE_PHOTO_SCAN=on` (see `src/features.ts`). A check of the scan in a production preview needs that variable at build time.
 - The 3D labels are sprites (`TextSprite` in `src/ui/Scene3D.tsx`). The `Html` component of drei caused React errors ("Attempted to synchronously unmount a root") with React 19.
-- Saved app state is in `localStorage` under `room-sense-v1`. The API key for the scan is in `localStorage` under `room-sense-anthropic-key`. Photos are in IndexedDB: the index `room-sense-photos-v2` and one `room-sense-photo-v2-<id>` entry for each photo.
+- Saved app state is in `localStorage` under `room-sense-v1`. The API key for the scan is in the memory of the page. It is in `localStorage` under `room-sense-anthropic-key` only if the mark `room-sense-anthropic-key-remember` is there too (see `src/state/keyStorage.ts`). Photos are in IndexedDB: the index `room-sense-photos-v2` and one `room-sense-photo-v2-<id>` entry for each photo.
 - `src/scan/` has no UI code. Only `claudeVision.ts` has network code. `src/acoustics/` has no UI code and no network code.
 - A scan result is not trusted. Each new scan source must give a raw result to `buildProposal`. Do not write to the room state from a scan source.
 - The GitHub CLI (`gh`) is not installed on this computer. `git push` over HTTPS works with the stored Git credentials. The repo was made in the browser.

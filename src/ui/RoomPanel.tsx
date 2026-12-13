@@ -244,7 +244,7 @@ export function RoomPanel({ acoustics }: { acoustics: RoomAcoustics }) {
       </Section>
 
       <Section title="How the room sounds">
-        <h3 className="chart-title">Reverberation time for each octave band</h3>
+        <h3 className="chart-title">Estimate of the reverberation time for each octave band</h3>
         <ReverbChart acoustics={acoustics} />
         <dl className="findings">
           {findings.map((f) => (

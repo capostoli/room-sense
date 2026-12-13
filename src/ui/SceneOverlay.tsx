@@ -103,7 +103,7 @@ export function SceneOverlay({ analysis }: { analysis: Analysis }) {
       {mapBand !== 'off' && (
         <div className="map-legend">
           <div className="map-legend-title">
-            {MAP_BAND_LABELS[mapBand]}. Level in dB SPL at ear height, at maximum volume.
+            {MAP_BAND_LABELS[mapBand]}. Estimate of the level in dB SPL at ear height, at maximum volume.
           </div>
           <div className="map-legend-ramp" style={{ background: `linear-gradient(to right, ${stops})` }} />
           <div className="map-legend-ticks">

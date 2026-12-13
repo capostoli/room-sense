@@ -1,5 +1,7 @@
 import { useRef } from 'react';
 import { SURFACE_IDS, type SurfaceId } from '../acoustics/types';
+import { PHOTO_SCAN_ENABLED } from '../features';
+import { describeUsage } from '../scan/scanCost';
 import { MAX_PHOTOS, usePhotos } from '../state/photos';
 import { useScan } from '../state/scan';
 import { Section, SelectField } from './fields';
@@ -12,6 +14,9 @@ const NO_SURFACE = 'none';
  * The first step: the user adds photos of the room and gives each photo to a
  * surface. A scan can read the photos, or a room scan file, and propose the
  * room setup. All of this is optional: the user can also set up the room by hand.
+ *
+ * A production build has no photo scan until a live scan is verified (see
+ * features.ts). The import of a room scan file stays.
  */
 export function PhotoStep() {
   const photoInput = useRef<HTMLInputElement>(null);
@@ -23,12 +28,16 @@ export function PhotoStep() {
   const removePhoto = usePhotos((s) => s.removePhoto);
 
   const apiKey = useScan((s) => s.apiKey);
+  const rememberKey = useScan((s) => s.rememberKey);
+  const usage = useScan((s) => s.usage);
   const busy = useScan((s) => s.busy);
   const scanError = useScan((s) => s.error);
   const message = useScan((s) => s.message);
   const proposal = useScan((s) => s.proposal);
   const proposalId = useScan((s) => s.proposalId);
   const setApiKey = useScan((s) => s.setApiKey);
+  const setRememberKey = useScan((s) => s.setRememberKey);
+  const removeKey = useScan((s) => s.removeKey);
   const scanPhotos = useScan((s) => s.scanPhotos);
   const importRoomPlan = useScan((s) => s.importRoomPlan);
 
@@ -103,45 +112,63 @@ export function PhotoStep() {
         </p>
       )}
 
-      <div className="step-part">
-        <h3>Scan the photos</h3>
-        <p className="help">
-          A scan reads the photos and proposes the finish of each surface, the windows, doors, rugs, and
-          curtains, and the people and furniture. You examine each proposal before it changes the room.
-        </p>
-        <p className="notice">
-          A scan sends your photos to the Anthropic API. It uses your Anthropic API key, and Anthropic bills
-          the scan to that key. The key stays in this browser. If you do not start a scan, your photos stay
-          in this browser.
-        </p>
-        <label className="field">
-          <span className="field-label">Anthropic API key</span>
-          <input
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-          />
-        </label>
-        <div className="step-actions">
-          <button type="button" className="button button-primary" disabled={!canScan} onClick={() => void scanPhotos()}>
-            {busy ? 'Scan in progress' : 'Scan the photos'}
-          </button>
-          {apiKey && (
-            <button type="button" className="button-quiet" onClick={() => setApiKey('')}>
-              Remove the key from this browser
+      {PHOTO_SCAN_ENABLED ? (
+        <div className="step-part">
+          <h3>Scan the photos</h3>
+          <p className="help">
+            A scan reads the photos and proposes the finish of each surface, the windows, doors, rugs, and
+            curtains, and the people and furniture. You examine each proposal before it changes the room.
+          </p>
+          <p className="notice">
+            A scan sends your photos to the Anthropic API. It uses your Anthropic API key, and Anthropic bills
+            the scan to that key. If you do not start a scan, your photos stay in this browser.
+          </p>
+          <label className="field">
+            <span className="field-label">Anthropic API key</span>
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+            />
+          </label>
+          <label className="check key-remember">
+            <input type="checkbox" checked={rememberKey} onChange={(e) => setRememberKey(e.target.checked)} />
+            <span>Remember the key on this computer</span>
+          </label>
+          <p className="help">
+            {rememberKey
+              ? 'The key stays in the storage of this browser until you remove it. Do not use this on a shared computer.'
+              : 'The app keeps the key only while this page is open.'}
+          </p>
+          <div className="step-actions">
+            <button type="button" className="button button-primary" disabled={!canScan} onClick={() => void scanPhotos()}>
+              {busy ? 'Scan in progress' : 'Scan the photos'}
             </button>
-          )}
+            {apiKey && (
+              <button type="button" className="button-quiet" onClick={removeKey}>
+                Remove the key
+              </button>
+            )}
+          </div>
+          {scanHint && <p className="help">{scanHint}</p>}
+          <p className="help" role="status">
+            {busy ? 'The scan can take one minute. The photos are with the Anthropic API now.' : ''}
+          </p>
+          {usage && <p className="help">{describeUsage(usage)}</p>}
         </div>
-        {scanHint && <p className="help">{scanHint}</p>}
-        <p className="help" role="status">
-          {busy ? 'The scan can take one minute. The photos are with the Anthropic API now.' : ''}
-        </p>
-      </div>
+      ) : (
+        <div className="step-part">
+          <p className="help">
+            The scan of photos is not available on this site at this time. Your photos stay in this browser.
+            You can import a room scan file, or set up the room by hand in steps 2 and 3.
+          </p>
+        </div>
+      )}
 
       <div className="step-part">
-        <h3>Or import a room scan file</h3>
+        <h3>{PHOTO_SCAN_ENABLED ? 'Or import a room scan file' : 'Import a room scan file'}</h3>
         <p className="help">
           An iPhone or iPad with LiDAR can measure a room. An app that uses Apple RoomPlan can save the scan
           as a JSON file. The file gives the room size, the doors, the windows, and the furniture. The file
